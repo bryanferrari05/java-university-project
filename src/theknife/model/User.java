@@ -12,6 +12,8 @@ import java.util.List;
 public class User {
     /** Username used for login and display. */
     private String username;
+    /** Identificatore dell'utente nel database PostgreSQL. */
+    private int idUtente;
     /** Password hash or plain password depending on data source. */
     private String password;
     /** Given name. */
@@ -37,7 +39,7 @@ public class User {
      * @param ruolo user role
      * @param residenza residence city
      */
-    public User(String username, String password, String nome, String cognome, String ruolo, String residenza) {
+    public User (String username, String password, String nome, String cognome, String ruolo, String residenza) {
         this.username = username;
         this.password = password;
         this.nome = nome;
@@ -48,7 +50,37 @@ public class User {
         this.preferiti = new ArrayList<>(); // inizializza la lista dei preferiti
     }
 
+
+    /**
+     * Crea un utente con identificatore PostgreSQL.
+     *
+     * @param idUtente identificatore nel database
+     * @param username username
+     * @param password password o hash
+     * @param nome nome
+     * @param cognome cognome
+     * @param ruolo ruolo utente
+     * @param residenza città di residenza
+     */
+    public User(int idUtente, String username, String password,
+                String nome, String cognome, String ruolo,
+                String residenza) {
+
+        this(username, password, nome, cognome, ruolo, residenza);
+        this.idUtente = idUtente;
+    }
+
+
     // Getters
+    /**
+     * Restituisce l'identificatore PostgreSQL dell'utente.
+     *
+     * @return ID utente, oppure 0 se non assegnato
+     */
+    public int getIdUtente() {
+        return idUtente;
+    }
+    
     /**
      * Returns username.
      *

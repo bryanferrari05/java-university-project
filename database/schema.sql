@@ -22,6 +22,12 @@ CREATE TABLE utenti (
     CONSTRAINT fk_utenti_ruoli FOREIGN KEY (id_ruolo) REFERENCES ruoli(id_ruolo)
 );
 
+
+-- Impedisce username duplicati ignorando maiuscole e minuscole.
+CREATE UNIQUE INDEX idx_utenti_username_lower
+ON utenti (LOWER(username));
+
+
 CREATE TABLE ristoranti (
     id_ristorante INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     nome VARCHAR(255) NOT NULL,
