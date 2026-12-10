@@ -2,6 +2,10 @@
 
 Data: 10 dicembre 2026. Stato: piano operativo da attuare.
 
+Per la divisione concordata fra rete/concorrenza e database/query, seguire il [piano di lavoro per due persone](./PIANO_LAVORO_DUE_PERSONE.md), che dettaglia ordine, attività parallele e consegne reciproche.
+
+Aggiornamento di ambito: su richiesta dell'utente, il primo intervento riguarda le discrepanze funzionali mantenendo i CSV. Le correzioni e le verifiche di questa tappa sono descritte nelle [note CSV](./CORREZIONI_CSV.md). Le fasi PostgreSQL e client/server restano successive; la tabella iniziale sotto descrive la baseline precedente alle correzioni.
+
 Obiettivo: completare il progetto richiesto dal Lab B conservando la GUI Swing e le funzionalità riutilizzabili del Lab A, introducendo un server Java concorrente e PostgreSQL come archivio condiviso. Questo documento non avvia l'implementazione e non certifica le funzionalità non ancora collaudate.
 
 ## 1. Punto di partenza verificato

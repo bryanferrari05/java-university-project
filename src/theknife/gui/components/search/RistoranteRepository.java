@@ -1,153 +1,98 @@
 package theknife.gui.components.search;
 
-import java.io.BufferedReader;
-import java.io.FileReader;
 import java.util.ArrayList;
 import java.util.List;
-
+import java.util.Locale;
+import java.math.BigDecimal;
+import theknife.controller.GestioneRecensioni;
+import theknife.data.RistoranteCsv;
 import theknife.model.Ristorante;
 
 /**
- * Loads restaurant data from CSV for search panels.
- *
+ * Accesso ai ristoranti CSV per i pannelli di consultazione.
  * @author Bryan Ferrari
  * @author Jacopo Fabbri
  */
 public class RistoranteRepository {
+    /** Crea il repository. */
+    public RistoranteRepository() { }
+
+    /** @return ristoranti con identificatori CSV originali */
+    public static List<Ristorante> getRistoranti() { return RistoranteCsv.leggi(); }
 
     /**
-     * Creates a new RistoranteRepository instance.
+     * Cerca con filtri combinabili, usando prezzi in euro e voti delle recensioni.
+     * I locali senza prezzo noto non soddisfano un filtro numerico sul prezzo.
+     * @param citta località obbligatoria
+     * @param nome nome facoltativo
+     * @param cucina cucina facoltativa
+     * @param minimo prezzo minimo incluso, oppure null
+     * @param massimo prezzo massimo incluso, oppure null
+     * @param delivery richiede delivery
+     * @param prenotazione richiede prenotazione
+     * @param stelleMinime media minima delle recensioni, oppure null
+     * @return ristoranti corrispondenti
      */
-    public RistoranteRepository() {
-    }
-
-    /**
-     * Loads all restaurants from CSV.
-     *
-     * @return list of restaurants
-     */
-    public static List<Ristorante> getRistoranti() {
-
-        List<Ristorante> lista = new ArrayList<>();
-
-        try (BufferedReader br = new BufferedReader(new FileReader("data/ristoranti.csv"))) {
-            String line;
-            br.readLine(); // salta header
-
-            while ((line = br.readLine()) != null) {
-                String[] c = line.split(",(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)");
-
-                if (c.length < 14) continue;
-
-                String nome        = c[0].replace("\"", "").trim();
-                String address     = c[1].replace("\"", "").trim();
-                String location    = c[2].replace("\"", "").trim();
-                String price       = c[3].replace("\"", "").trim();
-                String cuisine     = c[4].replace("\"", "").trim();
-                double longitude   = Double.parseDouble(c[5]);
-                double latitude    = Double.parseDouble(c[6]);
-                String phone       = c[7].replace("\"", "").trim();
-                String url         = c[8].replace("\"", "").trim();
-                String website     = c[9].replace("\"", "").trim();
-                String award       = c[10].replace("\"", "").trim();
-                String greenStar   = c[11].replace("\"", "").trim();
-                String facilities  = c[12].replace("\"", "").trim();
-                String description = c[13].replace("\"", "").trim();
-
-                lista.add(new Ristorante(
-                        nome, address, location, price, cuisine,
-                        longitude, latitude, phone, url, website,
-                        award, greenStar, facilities, description
-                ));
-            }
-
-        } catch (Exception e) {
-            e.printStackTrace();
+    public static List<Ristorante> cerca(String citta, String nome, String cucina,
+            BigDecimal minimo, BigDecimal massimo, boolean delivery, boolean prenotazione,
+            Integer stelleMinime) {
+        if (citta == null || citta.isBlank()) throw new IllegalArgumentException("Inserisci la città");
+        if ((minimo != null && minimo.signum() < 0) || (massimo != null && massimo.signum() < 0)
+                || (minimo != null && massimo != null && minimo.compareTo(massimo) > 0)) {
+            throw new IllegalArgumentException("Intervallo di prezzo non valido");
         }
-
-        return lista;
+        String city = normalizeCity(citta);
+        if (city.isBlank()) throw new IllegalArgumentException("Inserisci una città valida");
+        List<Ristorante> result = new ArrayList<>();
+        for (Ristorante r : getRistoranti()) {
+            if (!normalizeCity(r.getCitta()).contains(city)) continue;
+            if (nome != null && !nome.isBlank()
+                    && !r.getNome().toLowerCase(Locale.ROOT).contains(nome.trim().toLowerCase(Locale.ROOT))) continue;
+            if (cucina != null && !cucina.isBlank()
+                    && !r.getTipoCucina().toLowerCase(Locale.ROOT).contains(cucina.trim().toLowerCase(Locale.ROOT))) continue;
+            if (delivery && !r.isDelivery() || prenotazione && !r.isPrenotazione()) continue;
+            BigDecimal price = r.getPrezzoMedioEuro();
+            if ((minimo != null || massimo != null) && price == null) continue;
+            if (minimo != null && price.compareTo(minimo) < 0) continue;
+            if (massimo != null && price.compareTo(massimo) > 0) continue;
+            if (stelleMinime != null && (GestioneRecensioni.getConteggioRistorante(r.getId()) == 0
+                    || GestioneRecensioni.getMediaRistorante(r.getId()) < stelleMinime)) continue;
+            result.add(r);
+        }
+        return result;
     }
 
     /**
-     * Loads restaurants filtered by city with a max limit.
-     *
-     * @param residenza city name
-     * @param limit maximum results
-     * @return list of restaurants
+     * Restituisce i ristoranti della localit? richiesta.
+     * @param residenza localit?
+     * @param limit numero massimo di risultati
+     * @return ristoranti trovati
      */
     public static List<Ristorante> getRistorantiByCityLimit(String residenza, int limit) {
-        List<Ristorante> risultati = new ArrayList<>();
-        if (residenza == null || residenza.trim().isEmpty() || limit <= 0) return risultati;
-
+        List<Ristorante> result = new ArrayList<>();
+        if (residenza == null || residenza.isBlank() || limit <= 0) return result;
         String city = normalizeCity(residenza);
-        String cityPrefix = city.length() >= 4 ? city.substring(0, 4) : city;
-
-        try (BufferedReader br = new BufferedReader(new FileReader("data/ristoranti.csv"))) {
-            String line = br.readLine(); // salta header
-            while ((line = br.readLine()) != null) {
-                String[] c = line.split(",(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)");
-                if (c.length < 14) continue;
-
-                String location = c[2].replace("\"", "").trim();
-                String rCity = normalizeCity(location);
-                if (!rCity.isEmpty() && (rCity.contains(city) || rCity.contains(cityPrefix))) {
-                    String nome        = c[0].replace("\"", "").trim();
-                    String address     = c[1].replace("\"", "").trim();
-                    String price       = c[3].replace("\"", "").trim();
-                    String cuisine     = c[4].replace("\"", "").trim();
-                    double longitude   = Double.parseDouble(c[5]);
-                    double latitude    = Double.parseDouble(c[6]);
-                    String phone       = c[7].replace("\"", "").trim();
-                    String url         = c[8].replace("\"", "").trim();
-                    String website     = c[9].replace("\"", "").trim();
-                    String award       = c[10].replace("\"", "").trim();
-                    String greenStar   = c[11].replace("\"", "").trim();
-                    String facilities  = c[12].replace("\"", "").trim();
-                    String description = c[13].replace("\"", "").trim();
-
-                    risultati.add(new Ristorante(
-                            nome, address, location, price, cuisine,
-                            longitude, latitude, phone, url, website,
-                            award, greenStar, facilities, description
-                    ));
-
-                    if (risultati.size() >= limit) break;
-                }
+        if (city.isBlank()) return result;
+        for (Ristorante r : getRistoranti()) {
+            if (normalizeCity(r.getCitta()).contains(city)) {
+                result.add(r);
+                if (result.size() >= limit) break;
             }
-        } catch (Exception e) {
-            e.printStackTrace();
         }
-
-        return risultati;
+        return result;
     }
 
     /**
-     * Resolves the CSV row id for a restaurant.
-     *
-     * @param target restaurant model
-     * @return row id or -1
+     * Usa l'ID del record: nomi/localit? duplicati non devono confondere le recensioni.
+     * @param target ristorante letto dal CSV
+     * @return ID originale, oppure -1 se non salvato
      */
     public static int getIdByRistorante(Ristorante target) {
-        List<Ristorante> lista = getRistoranti();
-
-        for (int i = 0; i < lista.size(); i++) {
-            if (lista.get(i).getNome().equals(target.getNome())
-                    && lista.get(i).getCitta().equals(target.getCitta())) {
-                return i + 1;
-            }
-        }
-        return -1;
+        return target == null || target.getId() <= 0 ? -1 : target.getId();
     }
 
-    /**
-     * Normalizes a city string for matching.
-     *
-     * @param text raw city text
-     * @return normalized city
-     */
     private static String normalizeCity(String text) {
-        if (text == null) return "";
-        String lower = text.trim().toLowerCase();
-        return lower.replaceAll("[^a-z]", " ").replaceAll("\\s+", " ").trim();
+        return text == null ? "" : text.trim().toLowerCase(Locale.ROOT)
+                .replaceAll("[^\\p{L}\\p{N}]", " ").replaceAll("\\s+", " ").trim();
     }
 }

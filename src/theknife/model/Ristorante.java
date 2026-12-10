@@ -1,5 +1,8 @@
 package theknife.model;
 
+import java.math.BigDecimal;
+import java.util.Locale;
+
 /**
  * Restaurant data parsed from CSV and derived flags.
  *
@@ -7,6 +10,13 @@ package theknife.model;
  * @author Jacopo Fabbri
  */
 public class Ristorante {
+
+    /** Identificatore compatibile con il numero di record nel CSV esistente. */
+    private int id;
+    /** Nazione esplicita, oppure derivata dalla località del dataset. */
+    private String nazione;
+    /** Prezzo medio dichiarato in euro; null se non conosciuto. */
+    private BigDecimal prezzoMedioEuro;
 
     // ---- CAMPi ORIGINALI DAL CSV ----
     /** Restaurant name. */
@@ -37,7 +47,7 @@ public class Ristorante {
     private String facilitiesAndServices;
     /** Description text. */
     private String description;
-    private String proprietario;
+    private String proprietario = "";
 
     // ---- DERIVATI AUTOMATICAMENTE ----
     /** True when delivery or takeaway is detected. */
@@ -85,7 +95,7 @@ public class Ristorante {
         this.description = description;
 
         // Analisi automatica dei servizi
-        String text = (facilitiesAndServices + " " + description).toLowerCase();
+        String text = (facilitiesAndServices + " " + description).toLowerCase(Locale.ROOT);
 
         this.delivery =
                 text.contains("delivery")
@@ -128,6 +138,98 @@ public class Ristorante {
         this.delivery = delivery;
         this.prenotazione = prenotazione;
         this.proprietario = proprietario;
+        this.phoneNumber = "";
+        this.url = "";
+        this.websiteUrl = "";
+        this.award = "";
+        this.greenStar = "";
+        this.facilitiesAndServices = "";
+        this.description = "";
+    }
+
+    /**
+     * Crea un ristorante con tutti i dati richiesti e prezzo espresso in euro.
+     * @param nome nome del locale
+     * @param citta città
+     * @param nazione nazione
+     * @param indirizzo indirizzo
+     * @param tipoCucina cucina
+     * @param prezzoMedioEuro prezzo medio positivo in euro, al massimo due decimali
+     * @param latitudine latitudine fra -90 e 90
+     * @param longitudine longitudine fra -180 e 180
+     * @param delivery disponibilità delivery
+     * @param prenotazione disponibilità prenotazione
+     * @param proprietario username del gestore
+     * @throws IllegalArgumentException per dati mancanti o non validi
+     */
+    public Ristorante(String nome, String citta, String nazione, String indirizzo,
+                      String tipoCucina, BigDecimal prezzoMedioEuro, double latitudine,
+                      double longitudine, boolean delivery, boolean prenotazione, String proprietario) {
+        this(nome, citta, indirizzo, tipoCucina, "", delivery, prenotazione, proprietario);
+        if (nome == null || nome.isBlank() || citta == null || citta.isBlank()
+                || nazione == null || nazione.isBlank() || indirizzo == null || indirizzo.isBlank()
+                || tipoCucina == null || tipoCucina.isBlank() || proprietario == null || proprietario.isBlank()) {
+            throw new IllegalArgumentException("Compila tutti i campi obbligatori");
+        }
+        if (prezzoMedioEuro == null || prezzoMedioEuro.signum() <= 0
+                || prezzoMedioEuro.stripTrailingZeros().scale() > 2) {
+            throw new IllegalArgumentException("Inserisci un prezzo positivo con al massimo due decimali");
+        }
+        if (!Double.isFinite(latitudine) || latitudine < -90 || latitudine > 90
+                || !Double.isFinite(longitudine) || longitudine < -180 || longitudine > 180) {
+            throw new IllegalArgumentException("Coordinate non valide: latitudine -90..90, longitudine -180..180");
+        }
+        this.nazione = nazione.trim();
+        this.prezzoMedioEuro = prezzoMedioEuro;
+        this.price = prezzoMedioEuro.toPlainString() + " EUR";
+        this.latitude = latitudine;
+        this.longitude = longitudine;
+    }
+
+    /** @return identificatore CSV, oppure 0 per un ristorante non ancora salvato */
+    public int getId() { return id; }
+
+    /** @param id identificatore del record CSV */
+    public void setId(int id) { this.id = id; }
+
+    /** @return nazione esplicita o ultima componente della località del dataset */
+    public String getNazione() {
+        if (nazione != null && !nazione.isBlank()) return nazione;
+        int comma = location == null ? -1 : location.lastIndexOf(',');
+        return comma < 0 ? "" : location.substring(comma + 1).trim();
+    }
+
+    /** @param nazione nazione esplicita letta dal CSV */
+    public void setNazione(String nazione) { this.nazione = nazione; }
+
+    /**
+     * Non converte fasce simboliche, intervalli o altre valute in importi inventati.
+     * @return prezzo medio in euro, oppure null se non disponibile
+     */
+    public BigDecimal getPrezzoMedioEuro() {
+        if (prezzoMedioEuro != null) return prezzoMedioEuro;
+        if (price == null) return null;
+        String numeric = price.trim().toUpperCase(Locale.ROOT)
+                .replaceFirst("\\s*(EUR|€)$", "").trim();
+        if (!numeric.matches("[0-9]+([.,][0-9]{1,2})?")) return null;
+        BigDecimal value = new BigDecimal(numeric.replace(',', '.'));
+        return value.signum() > 0 ? value : null;
+    }
+
+    /** @param prezzoMedioEuro prezzo medio letto dalla colonna dedicata */
+    public void setPrezzoMedioEuro(BigDecimal prezzoMedioEuro) {
+        if (prezzoMedioEuro != null && (prezzoMedioEuro.signum() <= 0
+                || prezzoMedioEuro.stripTrailingZeros().scale() > 2)) {
+            throw new IllegalArgumentException("Prezzo medio in euro non valido");
+        }
+        this.prezzoMedioEuro = prezzoMedioEuro;
+    }
+
+    /** @return prezzo medio o fascia storica esplicitamente distinta dall'importo */
+    public String getPrezzoDescrizione() {
+        BigDecimal value = getPrezzoMedioEuro();
+        if (value != null) return value.stripTrailingZeros().toPlainString() + " EUR";
+        return "Prezzo medio non disponibile" + (price == null || price.isBlank() ? "" : " (fascia: " + price + ")");
     }
 
     // ---- GETTER NUOVI (per dettagli) ----

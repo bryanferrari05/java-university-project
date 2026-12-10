@@ -110,25 +110,10 @@ public class FavoritesPanelFactory {
             protected List<Ristorante> doInBackground() {
                 List<Ristorante> tutti = RistoranteRepository.getRistoranti();
                 List<Ristorante> risultati = new ArrayList<>();
-                List<Integer> ordinati = new ArrayList<>(preferiti);
-                insertionSort(ordinati);
-
-                int maxId = ultimoIdValido(ordinati);
-                if (maxId <= 0) return risultati;
-
-                int limit = Math.min(maxId, tutti.size());
-                int targetIndex = 0;
-                for (int i = 1; i <= limit && targetIndex < ordinati.size(); i++) {
-                    Integer currentId = ordinati.get(targetIndex);
-                    if (currentId == null || currentId <= 0) {
-                        targetIndex++;
-                        i--;
-                        continue;
-                    }
-                    if (currentId == i) {
-                        idsValid.add(i);
-                        risultati.add(tutti.get(i - 1));
-                        targetIndex++;
+                for (Ristorante r : tutti) {
+                    if (preferiti.contains(r.getId())) {
+                        idsValid.add(r.getId());
+                        risultati.add(r);
                     }
                 }
                 return risultati;
@@ -163,7 +148,7 @@ public class FavoritesPanelFactory {
                             JLabel nome = new JLabel(r.getNome() + " - " + r.getTipoCucina());
                             nome.setFont(new Font("Segoe UI", Font.BOLD, 15));
 
-                            JLabel info = new JLabel(r.getCitta() + " - " + r.getFasciaPrezzo());
+                            JLabel info = new JLabel(r.getCitta() + " - " + r.getPrezzoDescrizione());
                             info.setForeground(new Color(90, 90, 90));
 
                             JPanel text = new JPanel();
@@ -205,51 +190,6 @@ public class FavoritesPanelFactory {
         worker.execute();
 
         return panel;
-    }
-
-    /**
-     * Sorts a list of integers using insertion sort.
-     *
-     * @param list list to sort
-     */
-    private static void insertionSort(List<Integer> list) {
-        for (int i = 1; i < list.size(); i++) {
-            Integer key = list.get(i);
-            int j = i - 1;
-            while (j >= 0 && compareNullable(list.get(j), key) > 0) {
-                list.set(j + 1, list.get(j));
-                j--;
-            }
-            list.set(j + 1, key);
-        }
-    }
-
-    /**
-     * Compares nullable integers treating null as greater.
-     *
-     * @param a first value
-     * @param b second value
-     * @return comparison result
-     */
-    private static int compareNullable(Integer a, Integer b) {
-        if (a == null && b == null) return 0;
-        if (a == null) return 1;
-        if (b == null) return -1;
-        return Integer.compare(a, b);
-    }
-
-    /**
-     * Finds the last valid id in a list.
-     *
-     * @param list list of ids
-     * @return last valid id or -1
-     */
-    private static int ultimoIdValido(List<Integer> list) {
-        for (int i = list.size() - 1; i >= 0; i--) {
-            Integer v = list.get(i);
-            if (v != null && v > 0) return v;
-        }
-        return -1;
     }
 
     /**

@@ -124,7 +124,7 @@ public class HomePanelFactory {
             JLabel name = new JLabel(r.getNome());
             name.setFont(new Font("Segoe UI", Font.BOLD, 14));
 
-            String infoText = r.getTipoCucina() + " | " + r.getFasciaPrezzo();
+            String infoText = r.getTipoCucina() + " | " + r.getPrezzoDescrizione();
             JLabel info = new JLabel(infoText);
             info.setFont(new Font("Segoe UI", Font.PLAIN, 12));
             info.setForeground(new Color(90, 90, 90));

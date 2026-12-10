@@ -7,6 +7,7 @@ import java.util.List;
 import theknife.gui.components.SectionPanels;
 import theknife.gui.components.reviews.ReviewComponents;
 import theknife.controller.GestioneRistoranti;
+import theknife.controller.GestioneRecensioni;
 import theknife.model.Ristorante;
 
 /**
@@ -47,10 +48,6 @@ public class MyRestaurantsPanelFactory {
         GestioneRistoranti.getRistorantiProprietario(
                 SectionPanels.CURRENT_USERNAME
         );
-        List<Integer> ids =
-                GestioneRistoranti.getRistorantiIdsProprietario(
-                        SectionPanels.CURRENT_USERNAME
-                );
 
         if (miei.isEmpty()) {
             JLabel msg = new JLabel("Non hai ancora inserito ristoranti.");
@@ -59,7 +56,7 @@ public class MyRestaurantsPanelFactory {
         } else {
             for (int i = 0; i < miei.size(); i++) {
                 Ristorante r = miei.get(i);
-                int ristoranteId = i < ids.size() ? ids.get(i) : -1;
+                int ristoranteId = r.getId();
 
                 JPanel card = new JPanel(new BorderLayout());
                 card.setBorder(BorderFactory.createCompoundBorder(
@@ -74,7 +71,7 @@ public class MyRestaurantsPanelFactory {
                 nome.setFont(new Font("Segoe UI", Font.BOLD, 15));
 
                 JLabel info = new JLabel(
-                        r.getCitta() + " • " + r.getFasciaPrezzo()
+                        r.getCitta() + " • " + r.getPrezzoDescrizione()
                 );
                 info.setForeground(new Color(90, 90, 90));
 
@@ -83,6 +80,10 @@ public class MyRestaurantsPanelFactory {
                 text.setBackground(Color.WHITE);
                 text.add(nome);
                 text.add(info);
+                int count = GestioneRecensioni.getConteggioRistorante(ristoranteId);
+                text.add(new JLabel(count == 0 ? "Nessuna recensione"
+                        : String.format(java.util.Locale.ITALY, "Media: %.1f/5 | Recensioni: %d",
+                                GestioneRecensioni.getMediaRistorante(ristoranteId), count)));
 
                 card.add(text, BorderLayout.CENTER);
 

@@ -1,310 +1,197 @@
 package theknife.controller;
 
 import theknife.model.Recensione;
-
-import java.io.BufferedReader;
-import java.io.File;
-import java.io.FileReader;
-import java.io.FileWriter;
+import theknife.utils.CsvUtils;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.IntSummaryStatistics;
 import java.util.List;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 /**
- * Logica in-memoria per le recensioni.
- * CSV: sono predisposti i metodi stub load/save per l'integrazione del backend.
- *
+ * Gestisce recensioni e risposte nell'archivio CSV, aggiornando la memoria solo dopo il salvataggio.
  * @author Bryan Ferrari
  * @author Jacopo Fabbri
  */
 public class GestioneRecensioni {
+    private static final Path CSV_PATH = Path.of("data/recensioni.csv");
+    private static final List<Recensione> RECENSIONI = carica();
+
+    /** Crea il controller. */
+    public GestioneRecensioni() { }
 
     /**
-     * Creates a new GestioneRecensioni instance.
+     * Non ? previsto un limite di recensioni per ristorante.
+     * @param ristoranteId identificatore del locale
+     * @return false
      */
-    public GestioneRecensioni() {
-    }
-
-    /** In-memory list of reviews. */
-    private static final List<Recensione> RECENSIONI = new ArrayList<>();
-    /** CSV path for reviews. */
-    private static final String CSV_PATH = "data/recensioni.csv";
-
-    static {
-        loadFromCsv();
-    }
+    public static boolean ristoranteHaRaggiuntoLimite(int ristoranteId) { return false; }
 
     /**
-     * Checks whether a restaurant reached its review limit.
-     *
-     * @param ristoranteId restaurant id
-     * @return true if limit is reached
+     * Aggiunge una recensione con voto 1..5 e testo non vuoto.
+     * @param ristoranteId ID CSV del locale
+     * @param ristoranteNome nome del locale
+     * @param ristoranteCitta localit?
+     * @param username autore
+     * @param stelle voto
+     * @param testo recensione
+     * @throws IllegalArgumentException se i dati non sono validi
+     * @throws UncheckedIOException se il salvataggio fallisce
      */
-    public static synchronized boolean ristoranteHaRaggiuntoLimite(int ristoranteId) {
-        return false;
+    public static synchronized void aggiungiRecensione(int ristoranteId, String ristoranteNome,
+            String ristoranteCitta, String username, int stelle, String testo) {
+        if (ristoranteId <= 0 || username == null || username.isBlank()
+                || stelle < 1 || stelle > 5 || testo == null || testo.isBlank()) {
+            throw new IllegalArgumentException("Recensione non valida: occorrono autore, ristorante, testo e voto da 1 a 5");
+        }
+        Recensione r = new Recensione(ristoranteId, ristoranteNome, ristoranteCitta, username, stelle, testo.trim());
+        List<Recensione> next = new ArrayList<>(RECENSIONI);
+        next.add(r);
+        salva(next);
+        RECENSIONI.add(r);
     }
 
     /**
-     * Adds a new review and saves to CSV.
-     *
-     * @param ristoranteId restaurant id
-     * @param ristoranteNome restaurant name
-     * @param ristoranteCitta restaurant city
-     * @param username author username
-     * @param stelle star rating
-     * @param testo review text
-     */
-    public static synchronized void aggiungiRecensione(int ristoranteId, String ristoranteNome, String ristoranteCitta,
-                                                       String username, int stelle, String testo) {
-        RECENSIONI.add(new Recensione(ristoranteId, ristoranteNome, ristoranteCitta, username, stelle, testo));
-        saveToCsv();
-    }
-
-    /**
-     * Returns reviews for a restaurant.
-     *
-     * @param ristoranteId restaurant id
-     * @return list of reviews
+     * @param ristoranteId ID del locale
+     * @return sue recensioni
      */
     public static synchronized List<Recensione> getRecensioniRistorante(int ristoranteId) {
-        return RECENSIONI.stream()
-                .filter(r -> r.getRistoranteId() == ristoranteId)
-                .collect(Collectors.toList());
+        return RECENSIONI.stream().filter(r -> r.getRistoranteId() == ristoranteId).toList();
     }
 
     /**
-     * Returns reviews written by a user.
-     *
-     * @param username username
-     * @return list of reviews
+     * @param username autore
+     * @return sue recensioni
      */
     public static synchronized List<Recensione> getRecensioniUtente(String username) {
-        return RECENSIONI.stream()
-                .filter(r -> r.getAutoreUsername().equalsIgnoreCase(username))
-                .collect(Collectors.toList());
+        return RECENSIONI.stream().filter(r -> r.getAutoreUsername().equalsIgnoreCase(username)).toList();
     }
 
     /**
-     * Returns reviews for a set of restaurant ids.
-     *
-     * @param ristorantiIds list of ids
-     * @return list of reviews
+     * @param ristorantiIds ID dei locali
+     * @return recensioni dei locali indicati
      */
     public static synchronized List<Recensione> getRecensioniRistoranti(List<Integer> ristorantiIds) {
-        if (ristorantiIds == null || ristorantiIds.isEmpty()) return new ArrayList<>();
-        Set<Integer> set = new HashSet<>(ristorantiIds);
-        return RECENSIONI.stream()
-                .filter(r -> set.contains(r.getRistoranteId()))
-                .collect(Collectors.toList());
+        if (ristorantiIds == null) return List.of();
+        return RECENSIONI.stream().filter(r -> ristorantiIds.contains(r.getRistoranteId())).toList();
     }
 
     /**
-     * Stores an owner reply for a specific review.
-     *
-     * @param ristoranteId restaurant id
-     * @param autoreRecensione review author username
-     * @param risposta reply text
+     * Risponde alla precisa recensione selezionata, senza confondere autore e locale duplicati.
+     * @param recensione recensione corrente
+     * @param gestore username del proprietario del locale
+     * @param risposta testo della risposta
+     * @return true se salvata; false se assente, gi? risposta o non autorizzata
+     * @throws UncheckedIOException se il salvataggio fallisce
      */
-    public static synchronized void rispondiRistoratore(int ristoranteId, String autoreRecensione, String risposta) {
-        for (Recensione r : RECENSIONI) {
-            if (r.getRistoranteId() == ristoranteId
-                    && r.getAutoreUsername().equalsIgnoreCase(autoreRecensione)) {
-                if (r.getRispostaRistoratore() == null || r.getRispostaRistoratore().isBlank()) {
-                    r.setRispostaRistoratore(risposta);
-                    saveToCsv();
-                }
-                return;
-            }
-        }
-    }
-
-    /**
-     * Removes a review authored by the given user.
-     *
-     * @param recensione review instance
-     * @param username username
-     * @return true if removed
-     */
-    public static synchronized boolean rimuoviRecensione(Recensione recensione, String username) {
-        if (recensione == null || username == null) return false;
-        if (!recensione.getAutoreUsername().equalsIgnoreCase(username)) return false;
-        boolean removed = RECENSIONI.remove(recensione);
-        if (removed) {
-            saveToCsv();
-        }
-        return removed;
-    }
-
-    /**
-     * Updates a review written by the given user.
-     *
-     * @param recensione review instance
-     * @param username username
-     * @param stelle new rating
-     * @param testo new text
-     * @return true if updated
-     */
-    public static synchronized boolean aggiornaRecensione(Recensione recensione, String username,
-                                                          int stelle, String testo) {
-        if (recensione == null || username == null) return false;
-        if (!recensione.getAutoreUsername().equalsIgnoreCase(username)) return false;
-        if (!RECENSIONI.contains(recensione)) return false;
-        if (stelle < 1 || stelle > 5) return false;
-        if (testo == null || testo.isBlank()) return false;
-
-        recensione.setStelle(stelle);
-        recensione.setTesto(testo);
-        saveToCsv();
+    public static synchronized boolean rispondiRistoratore(Recensione recensione, String gestore, String risposta) {
+        if (!RECENSIONI.contains(recensione) || risposta == null || risposta.isBlank()
+                || (recensione.getRispostaRistoratore() != null && !recensione.getRispostaRistoratore().isBlank())) return false;
+        boolean owner = GestioneRistoranti.getRistorantiIdsProprietario(gestore).contains(recensione.getRistoranteId());
+        if (!owner) return false;
+        Recensione updated = copia(recensione, recensione.getStelle(), recensione.getTesto());
+        updated.setRispostaRistoratore(risposta.trim());
+        salvaSostituzione(recensione, updated);
+        recensione.setRispostaRistoratore(risposta.trim());
         return true;
     }
 
     /**
-     * Calculates the average rating for a restaurant.
-     *
-     * @param ristoranteId restaurant id
-     * @return average rating
+     * @param recensione recensione da eliminare
+     * @param username autore autenticato
+     * @return true se eliminata
+     * @throws UncheckedIOException se il salvataggio fallisce
+     */
+    public static synchronized boolean rimuoviRecensione(Recensione recensione, String username) {
+        if (recensione == null || username == null || !RECENSIONI.contains(recensione)
+                || !recensione.getAutoreUsername().equalsIgnoreCase(username)) return false;
+        List<Recensione> next = new ArrayList<>(RECENSIONI);
+        next.remove(recensione);
+        salva(next);
+        RECENSIONI.remove(recensione);
+        return true;
+    }
+
+    /**
+     * Modifica la recensione dell'autore anche dopo una risposta del gestore.
+     * @param recensione recensione da aggiornare
+     * @param username autore autenticato
+     * @param stelle nuovo voto 1..5
+     * @param testo nuovo testo
+     * @return true se aggiornata
+     * @throws UncheckedIOException se il salvataggio fallisce
+     */
+    public static synchronized boolean aggiornaRecensione(Recensione recensione, String username, int stelle, String testo) {
+        if (recensione == null || username == null || !RECENSIONI.contains(recensione)
+                || !recensione.getAutoreUsername().equalsIgnoreCase(username)
+                || stelle < 1 || stelle > 5 || testo == null || testo.isBlank()) return false;
+        salvaSostituzione(recensione, copia(recensione, stelle, testo.trim()));
+        recensione.setStelle(stelle);
+        recensione.setTesto(testo.trim());
+        return true;
+    }
+
+    /**
+     * @param ristoranteId ID del locale
+     * @return media non arrotondata per confronti corretti nei filtri, 0 se non recensito
      */
     public static synchronized double getMediaRistorante(int ristoranteId) {
-        IntSummaryStatistics stats = RECENSIONI.stream()
-                .filter(r -> r.getRistoranteId() == ristoranteId)
-                .mapToInt(Recensione::getStelle)
-                .summaryStatistics();
-        if (stats.getCount() == 0) return 0.0;
-        double m = (double) stats.getSum() / stats.getCount();
-        return Math.round(m * 10.0) / 10.0;
+        return RECENSIONI.stream().filter(r -> r.getRistoranteId() == ristoranteId)
+                .mapToInt(Recensione::getStelle).average().orElse(0.0);
     }
 
     /**
-     * Counts reviews for a restaurant.
-     *
-     * @param ristoranteId restaurant id
-     * @return number of reviews
+     * @param ristoranteId ID del locale
+     * @return numero di recensioni
      */
     public static synchronized int getConteggioRistorante(int ristoranteId) {
-        return (int) RECENSIONI.stream()
-                .filter(r -> r.getRistoranteId() == ristoranteId)
-                .count();
+        return (int) RECENSIONI.stream().filter(r -> r.getRistoranteId() == ristoranteId).count();
     }
 
-    /**
-     * Loads reviews from the CSV file.
-     */
-    private static void loadFromCsv() {
-        File file = new File(CSV_PATH);
-        if (!file.exists()) return;
-
-        try (BufferedReader br = new BufferedReader(new FileReader(file))) {
-            String line;
-            boolean first = true;
-            while ((line = br.readLine()) != null) {
-                if (first) {
-                    first = false;
-                    if (line.toLowerCase().startsWith("ristoranteid")) continue;
-                }
-                String[] c = splitCsvLine(line);
-                if (c.length < 6) continue;
-
-                int ristoranteId = parseIntSafe(cleanCsvField(c[0]), -1);
-                String ristoranteNome = cleanCsvField(c[1]);
-                String ristoranteCitta = cleanCsvField(c[2]);
-                String username = cleanCsvField(c[3]);
-                int stelle = parseIntSafe(cleanCsvField(c[4]), 0);
-                String testo = cleanCsvField(c[5]);
-                String risposta = c.length > 6 ? cleanCsvField(c[6]) : "";
-
-                Recensione r = new Recensione(
-                        ristoranteId, ristoranteNome, ristoranteCitta, username, stelle, testo
-                );
-                if (!risposta.isBlank()) {
-                    r.setRispostaRistoratore(risposta);
-                }
-                RECENSIONI.add(r);
-            }
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
+    private static Recensione copia(Recensione r, int stelle, String testo) {
+        Recensione copy = new Recensione(r.getRistoranteId(), r.getRistoranteNome(), r.getRistoranteCitta(),
+                r.getAutoreUsername(), stelle, testo);
+        copy.setRispostaRistoratore(r.getRispostaRistoratore());
+        return copy;
     }
 
-    /**
-     * Saves reviews to the CSV file.
-     */
-    private static void saveToCsv() {
-        try (FileWriter fw = new FileWriter(CSV_PATH)) {
-            fw.write("ristoranteId,ristoranteNome,ristoranteCitta,username,stelle,testo,rispostaRistoratore\n");
-            for (Recensione r : RECENSIONI) {
-                fw.write(r.getRistoranteId() + ",");
-                fw.write(escapeCsv(r.getRistoranteNome()));
-                fw.write(",");
-                fw.write(escapeCsv(r.getRistoranteCitta()));
-                fw.write(",");
-                fw.write(escapeCsv(r.getAutoreUsername()));
-                fw.write(",");
-                fw.write(r.getStelle() + ",");
-                fw.write(escapeCsv(r.getTesto()));
-                fw.write(",");
-                String risposta = r.getRispostaRistoratore() == null ? "" : r.getRispostaRistoratore();
-                fw.write(escapeCsv(risposta));
-                fw.write("\n");
-            }
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
+    private static void salvaSostituzione(Recensione original, Recensione updated) {
+        List<Recensione> next = new ArrayList<>(RECENSIONI);
+        next.set(next.indexOf(original), updated);
+        salva(next);
     }
 
-    /**
-     * Splits a CSV line preserving quoted commas.
-     *
-     * @param line raw line
-     * @return fields array
-     */
-    private static String[] splitCsvLine(String line) {
-        if (line == null) return new String[0];
-        return line.split(",(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)", -1);
-    }
-
-    /**
-     * Escapes a value for CSV output.
-     *
-     * @param value raw value
-     * @return escaped value
-     */
-    private static String escapeCsv(String value) {
-        if (value == null) return "";
-        String v = value.replace("\"", "\"\"");
-        boolean needQuotes = v.contains(",") || v.contains("\"") || v.contains("\n") || v.contains("\r");
-        return needQuotes ? "\"" + v + "\"" : v;
-    }
-
-    /**
-     * Unquotes and trims a CSV field.
-     *
-     * @param value raw field
-     * @return cleaned value
-     */
-    private static String cleanCsvField(String value) {
-        if (value == null) return "";
-        String v = value.trim();
-        if (v.startsWith("\"") && v.endsWith("\"") && v.length() >= 2) {
-            v = v.substring(1, v.length() - 1).replace("\"\"", "\"");
-        }
-        return v;
-    }
-
-    /**
-     * Parses an integer with fallback.
-     *
-     * @param value raw value
-     * @param fallback fallback value
-     * @return parsed integer or fallback
-     */
-    private static int parseIntSafe(String value, int fallback) {
+    private static List<Recensione> carica() {
         try {
-            return Integer.parseInt(value.trim());
-        } catch (Exception e) {
-            return fallback;
+            List<Recensione> result = new ArrayList<>();
+            List<String[]> rows = CsvUtils.readAll(CSV_PATH);
+            for (int i = 1; i < rows.size(); i++) {
+                String[] c = rows.get(i);
+                if (c.length < 6) continue;
+                Recensione r = new Recensione(Integer.parseInt(c[0].trim()), c[1], c[2], c[3],
+                        Integer.parseInt(c[4].trim()), c[5]);
+                if (c.length > 6 && !c[6].isBlank()) r.setRispostaRistoratore(c[6]);
+                result.add(r);
+            }
+            return result;
+        } catch (IOException e) {
+            throw new UncheckedIOException("Impossibile leggere le recensioni", e);
+        }
+    }
+
+    private static void salva(List<Recensione> reviews) {
+        List<String[]> rows = new ArrayList<>();
+        rows.add(new String[] {"ristoranteId", "ristoranteNome", "ristoranteCitta", "username",
+                "stelle", "testo", "rispostaRistoratore"});
+        for (Recensione r : reviews) {
+            rows.add(new String[] {Integer.toString(r.getRistoranteId()), r.getRistoranteNome(),
+                r.getRistoranteCitta(), r.getAutoreUsername(), Integer.toString(r.getStelle()),
+                r.getTesto(), r.getRispostaRistoratore()});
+        }
+        try {
+            CsvUtils.writeAll(CSV_PATH, rows);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Impossibile salvare le recensioni", e);
         }
     }
 }

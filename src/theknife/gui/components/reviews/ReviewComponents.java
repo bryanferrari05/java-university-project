@@ -2,6 +2,7 @@ package theknife.gui.components.reviews;
 
 import java.awt.*;
 import java.util.List;
+import java.io.UncheckedIOException;
 import javax.swing.*;
 
 import theknife.controller.GestioneRecensioni;
@@ -96,7 +97,8 @@ public class ReviewComponents {
                     BorderFactory.createEmptyBorder(6, 8, 6, 8)
             ));
             bottom.add(rep, BorderLayout.CENTER);
-        } else if (consentiRisposta || consentiEliminazione || consentiModifica) {
+        }
+        if (consentiRisposta || consentiEliminazione || consentiModifica) {
             JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
             actions.setBackground(Color.WHITE);
 
@@ -118,12 +120,14 @@ public class ReviewComponents {
                         return;
                     }
 
-                    boolean updated = GestioneRecensioni.aggiornaRecensione(
-                            r,
-                            SectionPanels.CURRENT_USERNAME,
-                            nuovoVoto,
-                            nuovoTesto
-                    );
+                    boolean updated;
+                    try {
+                        updated = GestioneRecensioni.aggiornaRecensione(
+                                r, SectionPanels.CURRENT_USERNAME, nuovoVoto, nuovoTesto);
+                    } catch (UncheckedIOException ex) {
+                        JOptionPane.showMessageDialog(p, ex.getMessage(), "Salvataggio non riuscito", JOptionPane.ERROR_MESSAGE);
+                        return;
+                    }
 
                     if (!updated) {
                         JOptionPane.showMessageDialog(
@@ -157,10 +161,14 @@ public class ReviewComponents {
                             JOptionPane.YES_NO_OPTION
                     );
                     if (scelta == JOptionPane.YES_OPTION) {
-                        boolean removed = GestioneRecensioni.rimuoviRecensione(
-                                r,
-                                SectionPanels.CURRENT_USERNAME
-                        );
+                        boolean removed;
+                        try {
+                            removed = GestioneRecensioni.rimuoviRecensione(
+                                    r, SectionPanels.CURRENT_USERNAME);
+                        } catch (UncheckedIOException ex) {
+                            JOptionPane.showMessageDialog(p, ex.getMessage(), "Salvataggio non riuscito", JOptionPane.ERROR_MESSAGE);
+                            return;
+                        }
                         if (!removed) {
                             JOptionPane.showMessageDialog(
                                     p,
@@ -188,62 +196,67 @@ public class ReviewComponents {
                 actions.add(elimina);
             }
 
-                    if (consentiRisposta) {
-            JButton rispondi = new JButton("Rispondi");
+            if (consentiRisposta && (r.getRispostaRistoratore() == null || r.getRispostaRistoratore().isBlank())) {
+                JButton rispondi = new JButton("Rispondi");
 
-            rispondi.addActionListener(e -> {
-                String risposta = chiediTesto(
-                    "Scrivi la risposta (una sola, definitiva):"
-                );
+                rispondi.addActionListener(e -> {
+                    String risposta = chiediTesto(
+                        "Scrivi la risposta (una sola, definitiva):"
+                    );
 
-                if (risposta == null || risposta.isBlank()) {
-                    return;
-                }
+                    if (risposta == null || risposta.isBlank()) {
+                        return;
+                    }
 
-                GestioneRecensioni.rispondiRistoratore(
-                    r.getRistoranteId(),
-                    r.getAutoreUsername(),
-                    risposta.trim()
-                );
+                    try {
+                        if (!GestioneRecensioni.rispondiRistoratore(r, SectionPanels.CURRENT_USERNAME, risposta.trim())) {
+                            JOptionPane.showMessageDialog(p, "Risposta non consentita o già presente", "Risposta non inviata", JOptionPane.ERROR_MESSAGE);
+                            return;
+                        }
+                    } catch (UncheckedIOException ex) {
+                        JOptionPane.showMessageDialog(p, ex.getMessage(), "Salvataggio non riuscito", JOptionPane.ERROR_MESSAGE);
+                        return;
+                    }
 
-                // Aggiorna direttamente la recensione
-                JTextArea rep = new JTextArea(
-                    "Risposta del ristoratore:\n" + risposta.trim()
-                );
+                    // Aggiorna direttamente la recensione
+                    JTextArea rep = new JTextArea(
+                        "Risposta del ristoratore:\n" + risposta.trim()
+                    );
 
-                rep.setLineWrap(true);
-                rep.setWrapStyleWord(true);
-                rep.setEditable(false);
-                rep.setBackground(new Color(246, 255, 247));
+                    rep.setLineWrap(true);
+                    rep.setWrapStyleWord(true);
+                    rep.setEditable(false);
+                    rep.setBackground(new Color(246, 255, 247));
 
-                rep.setBorder(BorderFactory.createCompoundBorder(
-                    BorderFactory.createLineBorder(
-                        new Color(220, 245, 225), 1
-                    ),
-                    BorderFactory.createEmptyBorder(6, 8, 6, 8)
-                ));
+                    rep.setBorder(BorderFactory.createCompoundBorder(
+                        BorderFactory.createLineBorder(
+                            new Color(220, 245, 225), 1
+                        ),
+                        BorderFactory.createEmptyBorder(6, 8, 6, 8)
+                    ));
 
-                // Rimuove il pulsante Rispondi
-                bottom.removeAll();
+                    // Rimuove il pulsante Rispondi
+                    actions.remove(rispondi);
 
-                // Mostra la risposta al suo posto
-                bottom.add(rep, BorderLayout.CENTER);
+                    // Mostra la risposta al suo posto
+                    bottom.add(rep, BorderLayout.CENTER);
 
-                bottom.revalidate();
-                bottom.repaint();
+                    bottom.revalidate();
+                    bottom.repaint();
 
-                JOptionPane.showMessageDialog(
-                    p,
-                    "Risposta inviata correttamente!",
-                    "OK",
-                    JOptionPane.INFORMATION_MESSAGE
-                );
-            });
+                    JOptionPane.showMessageDialog(
+                        p,
+                        "Risposta inviata correttamente!",
+                        "OK",
+                        JOptionPane.INFORMATION_MESSAGE
+                    );
+                });
 
-            actions.add(rispondi);
-        }
+                actions.add(rispondi);
+            }
 
-            bottom.add(actions, BorderLayout.EAST);
+
+            bottom.add(actions, BorderLayout.SOUTH);
         }
 
         p.add(bottom, BorderLayout.SOUTH);
@@ -253,10 +266,11 @@ public class ReviewComponents {
     /**
      * Opens a modal dialog listing reviews for a restaurant.
      *
+     * @param parent parent component
      * @param ristoranteId restaurant id
      * @param ristoranteNome restaurant name
      */
-        public static void apriDialogRecensioni(
+    public static void apriDialogRecensioni(
             Component parent,
             int ristoranteId,
             String ristoranteNome) {

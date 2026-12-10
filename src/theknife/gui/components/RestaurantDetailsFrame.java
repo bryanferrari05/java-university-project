@@ -78,11 +78,16 @@ public class RestaurantDetailsFrame extends JFrame {
         content.setBorder(BorderFactory.createEmptyBorder(10, 50, 20, 50));
 
         content.add(makeRow("Indirizzo: ", String.valueOf(r.getAddress())));
+        content.add(makeRow("Località: ", r.getCitta()));
+        content.add(makeRow("Nazione: ", r.getNazione().isBlank() ? "Non disponibile" : r.getNazione()));
+        content.add(makeRow("Coordinate: ", Double.isFinite(r.getLatitude()) && Double.isFinite(r.getLongitude())
+                ? r.getLatitude() + ", " + r.getLongitude() : "Non disponibili"));
         content.add(makeRow("Numero Telefonico: ", String.valueOf(r.getPhoneNumber())));
         content.add(makeRow("Sito Web: ", r.getWebsiteUrl()));
-        content.add(makeRow("Tipo di CUcina: ", String.valueOf(r.getCuisine())));
-        content.add(makeRow("Valuta: ", String.valueOf(r.getPrice())));
-        content.add(makeRow("Stelle: ", String.valueOf(r.getAward())));
+        content.add(makeRow("Tipo di cucina: ", String.valueOf(r.getCuisine())));
+        content.add(makeRow("Prezzo medio: ", r.getPrezzoDescrizione()));
+        content.add(makeRow("Riconoscimento Michelin: ",
+                r.getAward() == null || r.getAward().isBlank() ? "Non disponibile" : r.getAward()));
 
         content.add(Box.createVerticalStrut(25));
 
@@ -128,7 +133,7 @@ public class RestaurantDetailsFrame extends JFrame {
         // ⭐ BOTTONE PREFERITI DINAMICO
         boolean isGuest = user == null || user.getRuolo().equalsIgnoreCase("ospite");
 
-        if (!isGuest) {
+        if (!isGuest && "cliente".equalsIgnoreCase(user.getRuolo())) {
             JButton preferitiBtn = new JButton();
             preferitiBtn.setBackground(new Color(230, 57, 70));
             preferitiBtn.setForeground(Color.WHITE);
@@ -139,7 +144,11 @@ public class RestaurantDetailsFrame extends JFrame {
                 } else {
                     user.aggiungiPreferito(restaurantId);
                 }
-                salvaPreferitiNelCSV();
+                if (!salvaPreferitiNelCSV()) {
+                    // Ripristina la memoria se il file non è stato aggiornato.
+                    if (user.isPreferito(restaurantId)) user.rimuoviPreferito(restaurantId);
+                    else user.aggiungiPreferito(restaurantId);
+                }
                 aggiornaBottone(preferitiBtn);
             });
             footer.add(preferitiBtn);
@@ -182,53 +191,28 @@ public class RestaurantDetailsFrame extends JFrame {
     /**
      * Persists current favorites into the users CSV file.
      */
-    private void salvaPreferitiNelCSV() {
+    private boolean salvaPreferitiNelCSV() {
         try {
-            File f = new File("data/utenti.csv");
-            BufferedReader br = new BufferedReader(new FileReader(f));
-
-            StringBuilder sb = new StringBuilder();
-            String line;
-
-            while ((line = br.readLine()) != null) {
-
-                String[] campi = line.split(",(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)", -1);
-
-                // Salta l'intestazione
-                if (line.startsWith("nome,")) {
-                    sb.append(line).append("\n");
-                    continue;
+            java.nio.file.Path path = java.nio.file.Path.of("data/utenti.csv");
+            List<String[]> rows = theknife.utils.CsvUtils.readAll(path);
+            boolean found = false;
+            for (int i = 1; i < rows.size(); i++) {
+                String[] row = rows.get(i);
+                if (row.length >= 5 && row[2].equalsIgnoreCase(user.getUsername())) {
+                    String[] updated = java.util.Arrays.copyOf(row, Math.max(7, row.length));
+                    updated[6] = user.getPreferiti().stream().map(String::valueOf)
+                            .collect(java.util.stream.Collectors.joining("-"));
+                    rows.set(i, updated);
+                    found = true;
+                    break;
                 }
-
-                if (campi.length >= 5 && campi[2].equals(user.getUsername())) {
-
-                    String preferitiStr = user.getPreferiti().isEmpty() ?
-                            "" :
-                            user.getPreferiti().stream()
-                                    .map(String::valueOf)
-                                    .reduce((a, b) -> a + "-" + b)
-                                    .orElse("");
-
-                    String residenza = "";
-                    if (campi.length >= 6) {
-                        residenza = campi[5];
-                    }
-
-                    line = String.format("%s,%s,%s,%s,%s,%s,%s",
-                            campi[0], campi[1], campi[2], campi[3], campi[4], residenza, preferitiStr);
-                }
-
-                sb.append(line).append("\n");
             }
-
-            br.close();
-
-            FileWriter fw = new FileWriter("data/utenti.csv");
-            fw.write(sb.toString());
-            fw.close();
-
-        } catch (Exception e) {
-            JOptionPane.showMessageDialog(this, "Errore nel salvataggio preferiti:\n" + e.getMessage());
+            if (!found) throw new IOException("Utente non presente nel file");
+            theknife.utils.CsvUtils.writeAll(path, rows);
+            return true;
+        } catch (IOException e) {
+            JOptionPane.showMessageDialog(this, "Errore nel salvataggio preferiti: " + e.getMessage());
+            return false;
         }
     }
 
@@ -328,7 +312,8 @@ public class RestaurantDetailsFrame extends JFrame {
 
         double media = GestioneRecensioni.getMediaRistorante(restaurantId);
         int totale = GestioneRecensioni.getConteggioRistorante(restaurantId);
-        JLabel stats = new JLabel("Media stelle: " + media + "/5  |  Totale recensioni: " + totale);
+        JLabel stats = new JLabel(String.format(java.util.Locale.ITALY,
+                "Media stelle: %.1f/5 | Totale recensioni: %d", media, totale));
         stats.setFont(new Font("Segoe UI", Font.PLAIN, 15));
         stats.setForeground(new Color(60, 60, 60));
         stats.setBorder(BorderFactory.createEmptyBorder(0, 0, 8, 0));

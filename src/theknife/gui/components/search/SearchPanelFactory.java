@@ -1,7 +1,7 @@
 package theknife.gui.components.search;
 
 import java.awt.*;
-import java.util.ArrayList;
+import java.math.BigDecimal;
 import java.util.List;
 import javax.swing.*;
 
@@ -38,7 +38,6 @@ public class SearchPanelFactory {
         title.setFont(new Font("Segoe UI", Font.BOLD, 26));
         title.setForeground(new Color(230, 57, 70));
         title.setBorder(BorderFactory.createEmptyBorder(20, 0, 10, 0));
-        panel.add(title, BorderLayout.NORTH);
 
         JPanel filters = new JPanel(new GridBagLayout());
         filters.setBackground(Color.WHITE);
@@ -51,9 +50,14 @@ public class SearchPanelFactory {
         JTextField nomeField = new JTextField(12);
         JTextField cittaField = new JTextField(10);
         JTextField tipoField = new JTextField(10);
-        JComboBox<String> fasciaBox = new JComboBox<>(new String[]{
-                "Qualsiasi", "<30 EUR", "30-50 EUR", "50-100 EUR", ">100 EUR"
-        });
+        JTextField prezzoMinField = new JTextField(7);
+        JTextField prezzoMaxField = new JTextField(7);
+        JPanel prezzi = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
+        prezzi.setBackground(Color.WHITE);
+        prezzi.add(new JLabel("Da"));
+        prezzi.add(prezzoMinField);
+        prezzi.add(new JLabel("a"));
+        prezzi.add(prezzoMaxField);
         JComboBox<String> stelleBox = new JComboBox<>(new String[]{
                 "Qualsiasi", "1+", "2+", "3+", "4+", "5"
         });
@@ -65,12 +69,12 @@ public class SearchPanelFactory {
         c.gridx = 2; filters.add(new JLabel("Tipo cucina:"), c);
         c.gridx = 3; filters.add(tipoField, c);
 
-        c.gridx = 0; c.gridy = 1; filters.add(new JLabel("Citta*:"), c);
+        c.gridx = 0; c.gridy = 1; filters.add(new JLabel("Città*:"), c);
         c.gridx = 1; filters.add(cittaField, c);
-        c.gridx = 2; filters.add(new JLabel("Fascia di prezzo:"), c);
-        c.gridx = 3; filters.add(fasciaBox, c);
+        c.gridx = 2; filters.add(new JLabel("Prezzo medio (EUR):"), c);
+        c.gridx = 3; filters.add(prezzi, c);
 
-        c.gridx = 0; c.gridy = 2; filters.add(new JLabel("Stelle minime:"), c);
+        c.gridx = 0; c.gridy = 2; filters.add(new JLabel("Media recensioni minima:"), c);
         c.gridx = 1; filters.add(stelleBox, c);
 
         c.gridx = 0; c.gridy = 3; filters.add(deliveryBox, c);
@@ -81,8 +85,14 @@ public class SearchPanelFactory {
         cercaBtn.setForeground(Color.WHITE);
         cercaBtn.setFocusPainted(false);
         c.gridx = 3; c.gridy = 3; filters.add(cercaBtn, c);
+        c.gridx = 0; c.gridy = 4; c.gridwidth = 4;
+        filters.add(new JLabel("<html>Prezzi facoltativi. Se indichi un importo, sono inclusi solo i locali<br>"
+                + "con prezzo medio disponibile.</html>"), c);
 
-        panel.add(filters, BorderLayout.NORTH);
+        JPanel header = new JPanel(new BorderLayout());
+        header.add(title, BorderLayout.NORTH);
+        header.add(filters, BorderLayout.CENTER);
+        panel.add(header, BorderLayout.NORTH);
 
         JPanel resultsPanel = new JPanel();
         resultsPanel.setBackground(Color.WHITE);
@@ -94,12 +104,9 @@ public class SearchPanelFactory {
         panel.add(scroll, BorderLayout.CENTER);
 
         cercaBtn.addActionListener(e -> {
-            resultsPanel.removeAll();
-
-            String nome = nomeField.getText().trim().toLowerCase();
-            String citta = cittaField.getText().trim().toLowerCase();
-            String tipo = tipoField.getText().trim().toLowerCase();
-            String fascia = (String) fasciaBox.getSelectedItem();
+            String nome = nomeField.getText().trim();
+            String citta = cittaField.getText().trim();
+            String tipo = tipoField.getText().trim();
             boolean delivery = deliveryBox.isSelected();
             boolean prenota = prenotaBox.isSelected();
 
@@ -110,22 +117,17 @@ public class SearchPanelFactory {
                 return;
             }
 
-            List<Ristorante> tutti = RistoranteRepository.getRistoranti();
-            List<Ristorante> risultati = new ArrayList<>();
             Integer stelleMinime = parseMinStars((String) stelleBox.getSelectedItem());
-
-            for (Ristorante r : tutti) {
-                boolean ok = true;
-
-                if (!r.getCitta().toLowerCase().contains(citta)) ok = false;
-                if (!nome.isEmpty() && !r.getNome().toLowerCase().contains(nome)) ok = false;
-                if (!tipo.isEmpty() && !r.getTipoCucina().toLowerCase().contains(tipo)) ok = false;
-                if (delivery && !r.isDelivery()) ok = false;
-                if (prenota && !r.isPrenotazione()) ok = false;
-                if (!"Qualsiasi".equals(fascia) && !priceMatchesRange(r.getFasciaPrezzo(), fascia)) ok = false;
-                if (stelleMinime != null && r.getStarCount() < stelleMinime) ok = false;
-                if (ok) risultati.add(r);
+            List<Ristorante> risultati;
+            try {
+                risultati = RistoranteRepository.cerca(citta, nome, tipo,
+                        parsePrezzo(prezzoMinField.getText()), parsePrezzo(prezzoMaxField.getText()),
+                        delivery, prenota, stelleMinime);
+            } catch (IllegalArgumentException | java.io.UncheckedIOException ex) {
+                JOptionPane.showMessageDialog(panel, ex.getMessage(), "Ricerca non riuscita", JOptionPane.ERROR_MESSAGE);
+                return;
             }
+            resultsPanel.removeAll();
 
             if (risultati.isEmpty()) {
                 JLabel no = new JLabel("Nessun ristorante trovato.", SwingConstants.CENTER);
@@ -143,7 +145,7 @@ public class SearchPanelFactory {
                     JLabel nomeL = new JLabel(r.getNome());
                     nomeL.setFont(new Font("Segoe UI", Font.BOLD, 15));
                     JLabel infoL = new JLabel(
-                            r.getCitta() + " | " + r.getTipoCucina() + " | " + r.getFasciaPrezzo()
+                            r.getCitta() + " | " + r.getTipoCucina() + " | " + r.getPrezzoDescrizione()
                     );
                     infoL.setForeground(new Color(90, 90, 90));
 
@@ -162,12 +164,12 @@ public class SearchPanelFactory {
                         new RestaurantDetailsFrame(parentWindow, SectionPanels.CURRENT_USER, id, r);
                     });
 
-                    boolean isGuest = SectionPanels.CURRENT_USER == null
-                            || "ospite".equalsIgnoreCase(SectionPanels.CURRENT_ROLE);
+                    boolean isCliente = SectionPanels.CURRENT_USER != null
+                            && "cliente".equalsIgnoreCase(SectionPanels.CURRENT_ROLE);
 
                     JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
                     actions.setBackground(Color.WHITE);
-                    if (!isGuest) {
+                    if (isCliente) {
                         JButton recensioneBtn = new JButton("Lascia recensione");
                         recensioneBtn.addActionListener(ev -> {
                             int ristoranteId = RistoranteRepository.getIdByRistorante(r);
@@ -248,7 +250,8 @@ public class SearchPanelFactory {
             return;
         }
 
-        GestioneRecensioni.aggiungiRecensione(
+        try {
+            GestioneRecensioni.aggiungiRecensione(
                 ristoranteId,
                 ristorante.getNome(),
                 ristorante.getCitta(),
@@ -256,6 +259,10 @@ public class SearchPanelFactory {
                 stelle,
                 testo
         );
+        } catch (IllegalArgumentException | java.io.UncheckedIOException ex) {
+            JOptionPane.showMessageDialog(parent, ex.getMessage(), "Salvataggio non riuscito", JOptionPane.ERROR_MESSAGE);
+            return;
+        }
 
         JOptionPane.showMessageDialog(parent,
                 "Recensione salvata.",
@@ -279,61 +286,16 @@ public class SearchPanelFactory {
     }
 
     /**
-     * Checks if a price string fits the selected range.
-     *
-     * @param prezzo price string
-     * @param fascia selected range
-     * @return true when matched
+     * Legge un limite di prezzo facoltativo, ammettendo virgola o punto decimale.
+     * @param text importo o testo vuoto
+     * @return importo, oppure null
+     * @throws IllegalArgumentException per importi non validi
      */
-    private static boolean priceMatchesRange(String prezzo, String fascia) {
-        int level = priceLevel(prezzo);
-        if (level == 0) return false;
-        switch (fascia) {
-            case "<30 EUR":
-                return level == 1;
-            case "30-50 EUR":
-                return level == 2;
-            case "50-100 EUR":
-                return level == 3;
-            case ">100 EUR":
-                return level >= 4;
-            default:
-                return true;
+    private static BigDecimal parsePrezzo(String text) {
+        if (text.isBlank()) return null;
+        if (!text.trim().matches("[0-9]+([.,][0-9]{1,2})?")) {
+            throw new IllegalArgumentException("Inserisci prezzi in euro con al massimo due decimali");
         }
+        return new BigDecimal(text.trim().replace(',', '.'));
     }
-
-    /**
-     * Converts a price string into a numeric level.
-     *
-     * @param prezzo price string
-     * @return level from 0 to 4+
-     */
-    private static int priceLevel(String prezzo) {
-        if (prezzo == null) return 0;
-        int euro = countChar(prezzo, '\u20AC');
-        int dollar = countChar(prezzo, '$');
-        int level = Math.max(euro, dollar);
-        if (level == 0) {
-            int ticks = countChar(prezzo, '\'');
-            if (ticks >= 1 && ticks <= 4) level = ticks;
-        }
-        return level;
-    }
-
-    /**
-     * Counts occurrences of a character in a string.
-     *
-     * @param text input text
-     * @param target character to count
-     * @return count
-     */
-    private static int countChar(String text, char target) {
-        int count = 0;
-        for (int i = 0; i < text.length(); i++) {
-            if (text.charAt(i) == target) count++;
-        }
-        return count;
-    }
-
-    
 }
