@@ -2,6 +2,10 @@
 
 Data: 10 dicembre 2026. Stato: piano operativo da attuare.
 
+Avanzamento rete: realizzato il [primo collegamento TCP](./COLLEGAMENTO_TCP.md), con client/server da terminale, PING/PONG, connessioni concorrenti limitate e test locali. Non include ancora autenticazione, sessioni o chiamate JDBC. Per scelta dell'utente questa tappa non usa servizi fittizi.
+
+Avanzamento database: disponibili [procedura di creazione e importazione CSV](../database/README.md), validazione dei riferimenti e popolamento completo per dataset coerenti. Verificati anche i dati recuperabili del dataset attuale su PostgreSQL temporaneo; restano da recuperare gli utenti storici mancanti per un'importazione completa fedele e da integrare i servizi JDBC con il futuro server.
+
 Per la divisione concordata fra rete/concorrenza e database/query, seguire il [piano di lavoro per due persone](./PIANO_LAVORO_DUE_PERSONE.md), che dettaglia ordine, attività parallele e consegne reciproche.
 
 Aggiornamento di ambito: su richiesta dell'utente, il primo intervento riguarda le discrepanze funzionali mantenendo i CSV. Le correzioni e le verifiche di questa tappa sono descritte nelle [note CSV](./CORREZIONI_CSV.md). Le fasi PostgreSQL e client/server restano successive; la tabella iniziale sotto descrive la baseline precedente alle correzioni.
