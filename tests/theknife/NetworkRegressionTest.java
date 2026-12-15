@@ -31,7 +31,7 @@ public final class NetworkRegressionTest {
             check(second.invia("PING").equals("PONG"), "Un client esce e l'altro continua");
 
             try (Socket malformed = raw(running.port())) {
-                malformed.getOutputStream().write(("X".repeat(257) + "\n").getBytes(StandardCharsets.UTF_8));
+                malformed.getOutputStream().write(("X".repeat(ProtocolloCollegamento.MAX_BYTES + 1) + "\n").getBytes(StandardCharsets.UTF_8));
                 check(ProtocolloCollegamento.leggi(malformed.getInputStream()).equals("ERROR COLLEGAMENTO"), "Limite messaggi");
             }
             try (Socket fragmented = raw(running.port())) {

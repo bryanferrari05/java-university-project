@@ -2,6 +2,12 @@
 
 Data: 10 dicembre 2026. Stato: piano operativo da attuare.
 
+Avanzamento ricerca: disponibile [ricerca GUI-TCP-JDBC e ingresso ospite](./RICERCA_REMOTA.md), con filtri combinabili, caricamento iniziale per luogo/domicilio e tabella risultati. Verificata su PostgreSQL temporaneo; dettaglio completo e funzioni personali via server restano successivi.
+
+Avanzamento GUI: disponibile [login grafico remoto e home con profilo](./LOGIN_GRAFICO.md), con I/O in background, logout e ciclo di vita della connessione. La home remota non usa i dati CSV; ricerca e funzioni personali via server restano da integrare. La versione locale e avviabile con `--csv`.
+
+Avanzamento autenticazione: realizzato [login TCP/JDBC con sessioni separate](./LOGIN_TCP_JDBC.md), configurazione DB all'avvio, logout e comando esplicito di creazione account. Verificato su PostgreSQL isolato; la GUI e la ricerca non sono ancora collegate al server.
+
 Avanzamento rete: realizzato il [primo collegamento TCP](./COLLEGAMENTO_TCP.md), con client/server da terminale, PING/PONG, connessioni concorrenti limitate e test locali. Non include ancora autenticazione, sessioni o chiamate JDBC. Per scelta dell'utente questa tappa non usa servizi fittizi.
 
 Avanzamento database: disponibili [procedura di creazione e importazione CSV](../database/README.md), validazione dei riferimenti e popolamento completo per dataset coerenti. Verificati anche i dati recuperabili del dataset attuale su PostgreSQL temporaneo; restano da recuperare gli utenti storici mancanti per un'importazione completa fedele e da integrare i servizi JDBC con il futuro server.

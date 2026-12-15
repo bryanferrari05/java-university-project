@@ -13,19 +13,18 @@ import theknife.model.User;
  */
 public class UtenteRepository {
 
-    private final String host;
-    private final String usernameDB;
-    private final String passwordDB;
+    private final ConfigurazioneDatabase config;
 
     public UtenteRepository(
             String host,
             String usernameDB,
             String passwordDB) {
 
-        this.host = host;
-        this.usernameDB = usernameDB;
-        this.passwordDB = passwordDB;
+        this(new ConfigurazioneDatabase(host == null || host.isBlank() ? "localhost" : host, 5432, "dbTK", usernameDB, passwordDB));
     }
+
+    /** @param config configurazione PostgreSQL indipendente per ogni operazione */
+    public UtenteRepository(ConfigurazioneDatabase config) { this.config = java.util.Objects.requireNonNull(config); }
 
     /**
      * Verifica se uno username è già registrato.
@@ -40,7 +39,7 @@ public class UtenteRepository {
         String sql = "SELECT 1 FROM utenti WHERE LOWER(username) = LOWER(?)";
 
 
-        try (Connection conn = DatabaseConnection.getConnection(host, usernameDB, passwordDB);
+        try (Connection conn = config.apriConnessione();
              PreparedStatement stmt =
                  conn.prepareStatement(sql)) {
 
@@ -87,7 +86,7 @@ public class UtenteRepository {
             WHERE nome_ruolo = ?
             """;
 
-            try (Connection conn = DatabaseConnection.getConnection(host, usernameDB, passwordDB);
+            try (Connection conn = config.apriConnessione();
                 PreparedStatement stmt =
                     conn.prepareStatement(sql)) {
 
@@ -139,8 +138,7 @@ public class UtenteRepository {
             """;
 
         try (Connection conn =
-                DatabaseConnection.getConnection(
-                    host, usernameDB, passwordDB);
+                config.apriConnessione();
             PreparedStatement stmt =
                 conn.prepareStatement(sql)) {
 
@@ -176,11 +174,11 @@ public class UtenteRepository {
         String sql = """
             SELECT 1
             FROM utenti
-            WHERE username = ?
+            WHERE LOWER(username) = LOWER(?)
             AND password_hash = ?
             """;
 
-        try (Connection conn = DatabaseConnection.getConnection(host, usernameDB, passwordDB);
+        try (Connection conn = config.apriConnessione();
             PreparedStatement stmt =
                 conn.prepareStatement(sql)) {
 
@@ -214,11 +212,11 @@ public class UtenteRepository {
                 r.nome_ruolo
             FROM utenti u
             JOIN ruoli r ON u.id_ruolo = r.id_ruolo
-            WHERE u.username = ?
+            WHERE LOWER(u.username) = LOWER(?)
             AND u.password_hash = ?
             """;
 
-        try (Connection conn = DatabaseConnection.getConnection(host, usernameDB, passwordDB);
+        try (Connection conn = config.apriConnessione();
             PreparedStatement stmt =
                 conn.prepareStatement(sql)) {
 

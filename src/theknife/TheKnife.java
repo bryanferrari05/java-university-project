@@ -2,6 +2,7 @@ package theknife;
 
 import javax.swing.SwingUtilities;
 import theknife.gui.StartFrame;
+import theknife.gui.LoginServerFrame;
 
 /**
  * Application entry point that launches the UI.
@@ -22,6 +23,12 @@ public class TheKnife {
      * @param args command-line arguments
      */
     public static void main(String[] args) {
-        SwingUtilities.invokeLater(StartFrame::new);
+        if (args.length == 1 && args[0].equals("--csv")) {
+            SwingUtilities.invokeLater(StartFrame::new);
+        } else if (args.length == 0) {
+            SwingUtilities.invokeLater(LoginServerFrame::new);
+        } else {
+            System.err.println("Uso: TheKnife [--csv]");
+        }
     }
 }

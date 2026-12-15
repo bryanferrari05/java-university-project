@@ -1,5 +1,7 @@
 # Primo collegamento TCP
 
+Aggiornamento: disponibile il [login reale TCP/JDBC con sessioni](./LOGIN_TCP_JDBC.md). Per le sole prove PING/PONG senza database avviare il server con `--solo-rete`. Il limite attuale dei messaggi e 8192 byte; il valore 256 descritto sotto riguarda la prima tappa. Per compilare la versione attuale seguire la nuova guida, che include anche i componenti condivisi.
+
 Questa tappa aggiunge un server e un client da terminale, senza servizi fittizi, query o collegamenti alla GUI. PostgreSQL e i CSV non vengono letti o modificati. Non e ancora il server completo del Lab B: login, sessioni, servizi applicativi e richiesta delle credenziali DB arriveranno nelle tappe successive.
 
 ## Avvio in PowerShell

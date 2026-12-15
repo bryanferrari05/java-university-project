@@ -7,10 +7,10 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 
-/** Protocollo iniziale di collegamento: una riga UTF-8 per messaggio, massimo 256 byte. */
+/** Protocollo iniziale di collegamento: una riga UTF-8 per messaggio, massimo 8192 byte. */
 public final class ProtocolloCollegamento {
     public static final int PORTA = 5050;
-    public static final int MAX_BYTES = 256;
+    public static final int MAX_BYTES = 8192;
     private ProtocolloCollegamento() { }
 
     /**

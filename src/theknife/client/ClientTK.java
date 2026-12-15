@@ -7,10 +7,20 @@ import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import theknife.network.ProtocolloCollegamento;
+import theknife.network.ProtocolloAutenticazione;
+import theknife.network.ProtocolloRicerca;
+import theknife.common.dto.FiltriRicerca;
+import theknife.common.dto.RistoranteSintesi;
+import java.util.List;
+import java.util.ArrayList;
+import theknife.common.dto.ProfiloUtente;
+import theknife.service.api.ErroreServizio;
+import theknife.utils.Terminale;
 
 /** Client TCP da terminale, separato dalla GUI CSV esistente. */
 public final class ClientTK implements AutoCloseable {
     private final Socket socket;
+    private final java.io.InputStream input;
 
     /**
      * Connette al server con timeout di connessione e risposta di cinque secondi.
@@ -23,6 +33,8 @@ public final class ClientTK implements AutoCloseable {
         try {
             socket.connect(new InetSocketAddress(host, port), 5_000);
             socket.setSoTimeout(5_000);
+            socket.setTcpNoDelay(true);
+            input = new java.io.BufferedInputStream(socket.getInputStream());
         } catch (IOException | RuntimeException e) {
             socket.close();
             throw e;
@@ -36,15 +48,81 @@ public final class ClientTK implements AutoCloseable {
      * @throws IOException per timeout, chiusura o errore di rete; il socket viene chiuso
      */
     public synchronized String invia(String comando) throws IOException {
+        if (comando != null && (comando.equals("TK1\tSEARCH") || comando.startsWith("TK1\tSEARCH\t"))) {
+            throw new IllegalArgumentException("Usare cerca() per leggere tutti i risultati");
+        }
+        return scambia(comando);
+    }
+
+    private synchronized String scambia(String comando) throws IOException {
         try {
             ProtocolloCollegamento.scrivi(socket.getOutputStream(), comando);
-            String response = ProtocolloCollegamento.leggi(socket.getInputStream());
+            String response = ProtocolloCollegamento.leggi(input);
             if (response == null) throw new IOException("Il server ha chiuso la connessione");
             if ("BYE".equals(response)) close();
             return response;
         } catch (IOException e) {
             close();
             throw e;
+        }
+    }
+
+    /** @return profilo autenticato
+     * @param username username applicativo
+     * @param password password applicativa
+     * @throws IOException per guasto di rete
+     * @throws ErroreServizio per esito negativo del login */
+    public ProfiloUtente login(String username, String password) throws IOException, ErroreServizio {
+        return profiloRisposta(richiesta(ProtocolloAutenticazione.login(username, password)), "LOGIN");
+    }
+
+    /** @return profilo della sessione corrente
+     * @throws IOException per guasto di rete
+     * @throws ErroreServizio se non autenticato */
+    public ProfiloUtente profilo() throws IOException, ErroreServizio {
+        return profiloRisposta(richiesta("TK1\tME"), "ME");
+    }
+
+    /** Invalida solo la propria sessione, lasciando la connessione aperta.
+     * @throws IOException per guasto di rete
+     * @throws ErroreServizio per errore applicativo */
+    public void logout() throws IOException, ErroreServizio {
+        if (!richiesta("TK1\tLOGOUT").equals("TK1\tOK\tLOGOUT")) {
+            close();
+            throw new IOException("Risposta logout non valida");
+        }
+    }
+
+    private ProfiloUtente profiloRisposta(String response, String operation) throws IOException {
+        try { return ProtocolloAutenticazione.leggiProfilo(response, operation); }
+        catch (IllegalArgumentException e) { close(); throw new IOException("Risposta profilo non valida"); }
+    }
+
+    private String richiesta(String message) throws IOException, ErroreServizio {
+        String response = scambia(message);
+        if (response.startsWith("TK1\tERROR\t")) {
+            String[] parts = response.split("\t", -1);
+            try {
+                if (parts.length != 4) throw new IllegalArgumentException();
+                throw new ErroreServizio(ErroreServizio.Codice.valueOf(parts[2]), ProtocolloAutenticazione.decodifica(parts[3]));
+            } catch (IllegalArgumentException e) {
+                close();
+                throw new IOException("Risposta errore non valida");
+            }
+        }
+        return response;
+    }
+
+    /** Legge atomicamente intestazione e tutte le righe, senza interleaving con ME/heartbeat. */
+    public synchronized List<RistoranteSintesi> cerca(FiltriRicerca filtri) throws IOException, ErroreServizio {
+        try {
+            int count = ProtocolloRicerca.conteggio(richiesta(ProtocolloRicerca.richiesta(filtri)));
+            List<RistoranteSintesi> results = new ArrayList<>();
+            for (int i = 0; i < count; i++) results.add(ProtocolloRicerca.ristorante(ProtocolloCollegamento.leggi(input)));
+            return List.copyOf(results);
+        } catch (IOException | IllegalArgumentException e) {
+            close();
+            throw new IOException("Risposta ricerca interrotta o non valida");
         }
     }
 
@@ -61,18 +139,34 @@ public final class ClientTK implements AutoCloseable {
             try (ClientTK client = new ClientTK(host, port)) {
                 System.out.println("Collegato a " + host + ":" + port);
                 System.out.println("PING -> " + client.invia("PING"));
-                System.out.println("Scrivi PING per riprovare, QUIT per uscire (comandi maiuscoli).");
+                System.out.println("Comandi: PING, LOGIN, ME, LOGOUT, QUIT (maiuscoli).");
                 BufferedReader console = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
                 String command;
-                while ((command = console.readLine()) != null) {
-                    String response = client.invia(command);
-                    System.out.println(response);
-                    if ("BYE".equals(response)) break;
+                while ((command = System.console() == null ? console.readLine() : System.console().readLine("> ")) != null) {
+                    try {
+                        switch (command) {
+                            case "LOGIN" -> mostra(client.login(Terminale.chiedi("Username applicativo", ""),
+                                    Terminale.password("Password applicativa")));
+                            case "ME" -> mostra(client.profilo());
+                            case "LOGOUT" -> { client.logout(); System.out.println("Logout effettuato"); }
+                            default -> {
+                                String response = client.invia(command);
+                                System.out.println(response);
+                                if ("BYE".equals(response)) return;
+                            }
+                        }
+                    } catch (ErroreServizio e) {
+                        System.out.println(e.getCodice() + ": " + e.getMessage());
+                    }
                 }
             }
         } catch (IOException | IllegalArgumentException e) {
             System.err.println("Collegamento client non riuscito: " + e.getMessage());
             System.exit(1);
         }
+    }
+
+    private static void mostra(ProfiloUtente user) {
+        System.out.println("Utente: " + user.username() + " | ID: " + user.id() + " | Ruolo: " + user.ruolo());
     }
 }

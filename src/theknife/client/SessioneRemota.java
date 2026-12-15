@@ -1,0 +1,110 @@
+package theknife.client;
+
+import java.io.IOException;
+import theknife.common.dto.ProfiloUtente;
+import theknife.common.dto.FiltriRicerca;
+import theknife.common.dto.RistoranteSintesi;
+import java.util.List;
+import theknife.service.api.ErroreServizio;
+
+/** Connessione posseduta da una sola GUI, chiudibile anche durante un login in background. */
+public final class SessioneRemota implements AutoCloseable {
+    private final String host;
+    private final int porta;
+    private volatile ClientTK client;
+    private volatile boolean chiusa;
+    private volatile ProfiloUtente profilo;
+    private volatile String luogoOspite = "";
+
+    /** Crea la configurazione senza eseguire I/O. */
+    public SessioneRemota(String host, int porta) {
+        if (host == null || host.isBlank() || porta < 1 || porta > 65535) {
+            throw new IllegalArgumentException("Indirizzo o porta del server non validi");
+        }
+        this.host = host.trim();
+        this.porta = porta;
+    }
+
+    /** Connette e autentica. Chiamare fuori dal thread grafico.
+     * @throws IOException per guasto o cancellazione
+     * @throws ErroreServizio per esito negativo del login */
+    public ProfiloUtente login(String username, String password) throws IOException, ErroreServizio {
+        ClientTK connection = connetti();
+        try {
+            ProfiloUtente result = connection.login(username, password);
+            synchronized (this) {
+                if (chiusa) throw new IOException("Login annullato");
+                profilo = result;
+            }
+            return result;
+        } catch (IOException | ErroreServizio | RuntimeException e) {
+            close();
+            throw e;
+        }
+    }
+
+    /** Connette senza autenticazione: il luogo e usato per la ricerca iniziale della GUI. */
+    public void ospite(String luogo) throws IOException {
+        if (luogo == null || luogo.isBlank() || luogo.length() > 255) throw new IllegalArgumentException("Indica un luogo valido");
+        connetti();
+        luogoOspite = luogo.trim();
+        try { ping(); } catch (IOException e) { close(); throw e; }
+    }
+
+    private ClientTK connetti() throws IOException {
+        if (chiusa) throw new IOException("Sessione chiusa");
+        ClientTK connection = new ClientTK(host, porta);
+        synchronized (this) {
+            if (chiusa || client != null) {
+                connection.close();
+                throw new IOException("Sessione non disponibile");
+            }
+            client = connection;
+        }
+        return connection;
+    }
+
+    public void ping() throws IOException {
+        ClientTK connection = client;
+        if (chiusa || connection == null || !connection.invia("PING").equals("PONG")) throw new IOException("Connessione non disponibile");
+    }
+    public String getLuogoIniziale() { return profilo == null ? luogoOspite : profilo.domicilio(); }
+    public List<RistoranteSintesi> cerca(FiltriRicerca filtri) throws IOException, ErroreServizio {
+        ClientTK connection = client;
+        if (chiusa || connection == null) throw new IOException("Sessione chiusa");
+        return connection.cerca(filtri);
+    }
+
+    /** Verifica sul server che la sessione sia ancora autenticata. */
+    public ProfiloUtente verifica() throws IOException, ErroreServizio {
+        ClientTK connection = client;
+        if (chiusa || connection == null) throw new IOException("Sessione chiusa");
+        return connection.profilo();
+    }
+
+    /** Invalida sul server e chiude sempre il socket, anche se il server non risponde. */
+    public void logout() throws IOException, ErroreServizio {
+        try {
+            ClientTK connection = client;
+            if (!chiusa && connection != null) connection.logout();
+        } finally { close(); }
+    }
+
+    public String getHost() { return host; }
+    public int getPorta() { return porta; }
+    public ProfiloUtente getProfilo() { return profilo; }
+    public boolean isChiusa() { return chiusa; }
+
+    /** Interrompe anche una lettura in corso; una connessione in apertura si chiude al suo ritorno. */
+    @Override public void close() {
+        ClientTK connection;
+        synchronized (this) {
+            chiusa = true;
+            profilo = null;
+            connection = client;
+        }
+        if (connection != null) {
+            try { connection.close(); } catch (IOException ignored) { }
+        }
+    }
+}

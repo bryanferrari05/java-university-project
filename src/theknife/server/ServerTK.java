@@ -14,14 +14,22 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import theknife.network.ProtocolloCollegamento;
+import theknife.database.ConfigurazioneDatabase;
+import theknife.service.AutenticazioneJdbc;
+import theknife.service.api.ServizioAutenticazione;
+import theknife.service.api.ServizioRicerca;
+import theknife.service.RicercaJdbc;
+import theknife.utils.Terminale;
 
-/** Primo server TCP: collegamento concorrente, senza autenticazione o accesso ai dati. */
+/** Server TCP con login JDBC e una sessione privata per ogni connessione. */
 public final class ServerTK implements AutoCloseable {
     private final ServerSocket listener;
     private final ThreadPoolExecutor workers;
     private final Set<Socket> clients = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean closed = new AtomicBoolean();
     private final int idleTimeout;
+    private final ServizioAutenticazione autenticazione;
+    private final ServizioRicerca ricerca;
 
     /**
      * Prepara il server. Ogni connessione occupa al massimo un worker.
@@ -32,8 +40,28 @@ public final class ServerTK implements AutoCloseable {
      * @throws IOException se non e possibile aprire la porta
      */
     public ServerTK(String host, int port, int maxClients, int idleTimeout) throws IOException {
+        this(host, port, maxClients, idleTimeout, null);
+    }
+
+    /**
+     * @param host interfaccia di ascolto
+     * @param port porta
+     * @param maxClients massimo client
+     * @param idleTimeout timeout inattivita
+     * @param autenticazione servizio JDBC; null solo per la modalita diagnostica solo rete
+     * @throws IOException se l'ascolto non puo essere aperto
+     */
+    public ServerTK(String host, int port, int maxClients, int idleTimeout, ServizioAutenticazione autenticazione) throws IOException {
+        this(host, port, maxClients, idleTimeout, autenticazione, null);
+    }
+
+    /** Crea il server con servizi autentici indipendenti dal trasporto. */
+    public ServerTK(String host, int port, int maxClients, int idleTimeout,
+            ServizioAutenticazione autenticazione, ServizioRicerca ricerca) throws IOException {
         if (maxClients <= 0 || idleTimeout <= 0) throw new IllegalArgumentException("Limiti non validi");
         this.idleTimeout = idleTimeout;
+        this.autenticazione = autenticazione;
+        this.ricerca = ricerca;
         listener = new ServerSocket();
         try {
             listener.bind(new InetSocketAddress(host, port));
@@ -85,10 +113,17 @@ public final class ServerTK implements AutoCloseable {
     }
 
     private void gestisci(Socket socket) {
+        SessioneClient sessione = new SessioneClient(autenticazione, ricerca);
         try {
             socket.setSoTimeout(idleTimeout);
+            socket.setTcpNoDelay(true);
+            var input = new java.io.BufferedInputStream(socket.getInputStream());
             String request;
-            while (!closed.get() && (request = ProtocolloCollegamento.leggi(socket.getInputStream())) != null) {
+            while (!closed.get() && (request = ProtocolloCollegamento.leggi(input)) != null) {
+                if (request.startsWith("TK1\t")) {
+                    for (String response : sessione.risposte(request)) ProtocolloCollegamento.scrivi(socket.getOutputStream(), response);
+                    continue;
+                }
                 switch (request) {
                     case "PING" -> ProtocolloCollegamento.scrivi(socket.getOutputStream(), "PONG");
                     case "QUIT" -> {
@@ -103,6 +138,7 @@ public final class ServerTK implements AutoCloseable {
         } catch (IOException e) {
             inviaErrore(socket, "ERROR COLLEGAMENTO");
         } finally {
+            sessione.invalida();
             chiudiClient(socket);
         }
     }
@@ -130,19 +166,36 @@ public final class ServerTK implements AutoCloseable {
 
     /**
      * Avvio da terminale. Arresto tramite Ctrl+C.
-     * @param args porta facoltativa e indirizzo di ascolto facoltativo
+     * @param args porta e indirizzo facoltativi; --solo-rete esclude il database
      */
     public static void main(String[] args) {
         try {
-            if (args.length > 2) throw new IllegalArgumentException("Uso: ServerTK [porta] [indirizzo]");
-            int port = args.length > 0 ? Integer.parseInt(args[0]) : ProtocolloCollegamento.PORTA;
-            String host = args.length > 1 ? args[1] : "127.0.0.1";
-            try (ServerTK server = new ServerTK(host, port, 16, 60_000)) {
+            boolean soloRete = java.util.Arrays.asList(args).contains("--solo-rete");
+            String[] positional = java.util.Arrays.stream(args).filter(a -> !a.equals("--solo-rete")).toArray(String[]::new);
+            if (positional.length > 2) throw new IllegalArgumentException("Uso: ServerTK [porta] [indirizzo] [--solo-rete]");
+            int port = positional.length > 0 ? Integer.parseInt(positional[0]) : ProtocolloCollegamento.PORTA;
+            String host = positional.length > 1 ? positional[1] : "127.0.0.1";
+            ServizioAutenticazione auth = null;
+            ServizioRicerca search = null;
+            if (!soloRete) {
+                ConfigurazioneDatabase config = Terminale.database();
+                try (var connection = config.apriConnessione();
+                     var statement = connection.prepareStatement("SELECT id_utente FROM utenti LIMIT 1")) {
+                    statement.executeQuery().close();
+                }
+                auth = new AutenticazioneJdbc(config);
+                search = new RicercaJdbc(config);
+                System.out.println("Collegamento PostgreSQL verificato.");
+            }
+            try (ServerTK server = new ServerTK(host, port, 16, 60_000, auth, search)) {
                 Runtime.getRuntime().addShutdownHook(new Thread(server::close, "server-shutdown"));
                 System.out.println("ServerTK in ascolto su " + host + ":" + server.getPorta());
-                System.out.println("Solo collegamento PING/QUIT. Nessun accesso al database. Ctrl+C per terminare.");
+                System.out.println((soloRete ? "Modalita solo rete." : "Login JDBC attivo.") + " Ctrl+C per terminare.");
                 server.esegui();
             }
+        } catch (java.sql.SQLException e) {
+            System.err.println("Avvio server non riuscito: verificare database, schema, driver JDBC e credenziali.");
+            System.exit(1);
         } catch (IOException | IllegalArgumentException e) {
             System.err.println("Avvio server non riuscito: " + e.getMessage());
             System.exit(1);
