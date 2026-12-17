@@ -19,6 +19,10 @@ import theknife.service.AutenticazioneJdbc;
 import theknife.service.api.ServizioAutenticazione;
 import theknife.service.api.ServizioRicerca;
 import theknife.service.RicercaJdbc;
+import theknife.service.DettaglioJdbc;
+import theknife.service.api.ServizioDettaglio;
+import theknife.service.api.ServizioRegistrazione;
+import theknife.service.RegistrazioneJdbc;
 import theknife.utils.Terminale;
 
 /** Server TCP con login JDBC e una sessione privata per ogni connessione. */
@@ -30,6 +34,8 @@ public final class ServerTK implements AutoCloseable {
     private final int idleTimeout;
     private final ServizioAutenticazione autenticazione;
     private final ServizioRicerca ricerca;
+    private final ServizioDettaglio dettaglio;
+    private final ServizioRegistrazione registrazione;
 
     /**
      * Prepara il server. Ogni connessione occupa al massimo un worker.
@@ -58,10 +64,25 @@ public final class ServerTK implements AutoCloseable {
     /** Crea il server con servizi autentici indipendenti dal trasporto. */
     public ServerTK(String host, int port, int maxClients, int idleTimeout,
             ServizioAutenticazione autenticazione, ServizioRicerca ricerca) throws IOException {
+        this(host, port, maxClients, idleTimeout, autenticazione, ricerca, null);
+    }
+
+    /** Crea il server con consultazione completa dei ristoranti. */
+    public ServerTK(String host, int port, int maxClients, int idleTimeout,
+            ServizioAutenticazione autenticazione, ServizioRicerca ricerca, ServizioDettaglio dettaglio) throws IOException {
+        this(host, port, maxClients, idleTimeout, autenticazione, ricerca, dettaglio, null);
+    }
+
+    /** Crea il server con registrazione e consultazione JDBC. */
+    public ServerTK(String host, int port, int maxClients, int idleTimeout,
+            ServizioAutenticazione autenticazione, ServizioRicerca ricerca, ServizioDettaglio dettaglio,
+            ServizioRegistrazione registrazione) throws IOException {
         if (maxClients <= 0 || idleTimeout <= 0) throw new IllegalArgumentException("Limiti non validi");
         this.idleTimeout = idleTimeout;
         this.autenticazione = autenticazione;
         this.ricerca = ricerca;
+        this.dettaglio = dettaglio;
+        this.registrazione = registrazione;
         listener = new ServerSocket();
         try {
             listener.bind(new InetSocketAddress(host, port));
@@ -113,7 +134,7 @@ public final class ServerTK implements AutoCloseable {
     }
 
     private void gestisci(Socket socket) {
-        SessioneClient sessione = new SessioneClient(autenticazione, ricerca);
+        SessioneClient sessione = new SessioneClient(autenticazione, ricerca, dettaglio, registrazione);
         try {
             socket.setSoTimeout(idleTimeout);
             socket.setTcpNoDelay(true);
@@ -177,6 +198,8 @@ public final class ServerTK implements AutoCloseable {
             String host = positional.length > 1 ? positional[1] : "127.0.0.1";
             ServizioAutenticazione auth = null;
             ServizioRicerca search = null;
+            ServizioDettaglio detail = null;
+            ServizioRegistrazione registration = null;
             if (!soloRete) {
                 ConfigurazioneDatabase config = Terminale.database();
                 try (var connection = config.apriConnessione();
@@ -185,9 +208,11 @@ public final class ServerTK implements AutoCloseable {
                 }
                 auth = new AutenticazioneJdbc(config);
                 search = new RicercaJdbc(config);
+                detail = new DettaglioJdbc(config);
+                registration = new RegistrazioneJdbc(config);
                 System.out.println("Collegamento PostgreSQL verificato.");
             }
-            try (ServerTK server = new ServerTK(host, port, 16, 60_000, auth, search)) {
+            try (ServerTK server = new ServerTK(host, port, 16, 60_000, auth, search, detail, registration)) {
                 Runtime.getRuntime().addShutdownHook(new Thread(server::close, "server-shutdown"));
                 System.out.println("ServerTK in ascolto su " + host + ":" + server.getPorta());
                 System.out.println((soloRete ? "Modalita solo rete." : "Login JDBC attivo.") + " Ctrl+C per terminare.");

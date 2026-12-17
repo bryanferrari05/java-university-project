@@ -19,6 +19,10 @@ public final class LoginServerPanel extends JPanel implements AutoCloseable {
     private final JButton login = Theme.styledButton("Accedi");
     private final JButton cancel = Theme.styledButton("Annulla");
     private final JButton guest = Theme.styledButton("Continua come ospite");
+    private final JButton register = Theme.styledButton("Crea account");
+    private final CardLayout cards = new CardLayout();
+    private final JPanel contenuto = new JPanel(new BorderLayout(0, 12));
+    private RegisterServerPanel registrazione;
     private final JTextField luogo = new JTextField(18);
     private final JLabel status = new JLabel("Accedi oppure indica un luogo per continuare come ospite.");
     private final Consumer<SessioneRemota> onLogin;
@@ -30,13 +34,15 @@ public final class LoginServerPanel extends JPanel implements AutoCloseable {
     public LoginServerPanel(String serverHost, int serverPort, Consumer<SessioneRemota> onLogin, Runnable onCancel) {
         this.onLogin = onLogin;
         this.onCancel = onCancel;
-        setLayout(new BorderLayout(0, 12));
+        setLayout(cards);
+        contenuto.setOpaque(false);
+        add(contenuto, "login");
         setBackground(Theme.BACKGROUND);
         setBorder(BorderFactory.createEmptyBorder(20, 24, 20, 24));
         JLabel title = new JLabel("TheKnife - Accedi", SwingConstants.CENTER);
         title.setFont(Theme.TITLE_FONT);
         title.setForeground(Theme.ACCENT);
-        add(title, BorderLayout.NORTH);
+        contenuto.add(title, BorderLayout.NORTH);
         JPanel form = new JPanel(new GridBagLayout());
         form.setOpaque(false);
         host.setText(serverHost);
@@ -59,25 +65,50 @@ public final class LoginServerPanel extends JPanel implements AutoCloseable {
             c.weightx = 1;
             form.add(fields[i], c);
         }
-        add(form, BorderLayout.CENTER);
+        contenuto.add(form, BorderLayout.CENTER);
         JPanel footer = new JPanel(new BorderLayout(0, 12));
         footer.setOpaque(false);
         status.setName("status");
         footer.add(status, BorderLayout.CENTER);
-        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        JPanel buttons = new JPanel(new GridLayout(2, 2, 8, 8));
         buttons.setOpaque(false);
         login.setName("login");
         cancel.setName("cancel");
         guest.setName("guest");
+        register.setName("register");
         buttons.add(cancel);
+        buttons.add(register);
         buttons.add(guest);
         buttons.add(login);
         footer.add(buttons, BorderLayout.SOUTH);
-        add(footer, BorderLayout.SOUTH);
+        contenuto.add(footer, BorderLayout.SOUTH);
         login.addActionListener(e -> accedi());
         password.addActionListener(e -> accedi());
         cancel.addActionListener(e -> { close(); onCancel.run(); });
         guest.addActionListener(e -> entra(true));
+        register.addActionListener(e -> apriRegistrazione());
+    }
+
+    private void apriRegistrazione() {
+        if (closed || worker != null) return;
+        int serverPort;
+        try {
+            serverPort = Integer.parseInt(port.getText().strip());
+            if (host.getText().isBlank() || serverPort < 1 || serverPort > 65535) throw new IllegalArgumentException();
+        } catch (IllegalArgumentException e) { status.setText("Inserisci un indirizzo e una porta valida (1-65535)."); return; }
+        password.setText("");
+        if (registrazione != null) { registrazione.close(); remove(registrazione); }
+        registrazione = new RegisterServerPanel(host.getText().strip(), serverPort, value -> {
+            registrazione.close();
+            username.setText(value);
+            cards.show(this, "login");
+            status.setText("Account creato. Inserisci la password per accedere.");
+        }, pending -> {
+            cards.show(this, "login");
+            status.setText(pending ? "Registrazione interrotta. Verifica l'account con il login." : "Accedi oppure crea un account.");
+        });
+        add(registrazione, "registrazione");
+        cards.show(this, "registrazione");
     }
 
     private void accedi() {
@@ -153,12 +184,15 @@ public final class LoginServerPanel extends JPanel implements AutoCloseable {
         password.setEnabled(!busy);
         luogo.setEnabled(!busy);
         guest.setEnabled(!busy);
+        register.setEnabled(!busy);
         login.setEnabled(!busy);
     }
 
     /** Chiudere sul thread Swing insieme alla finestra. */
     @Override public void close() {
         closed = true;
+        password.setText("");
+        if (registrazione != null) registrazione.close();
         if (attempt != null) attempt.close();
         if (worker != null) worker.cancel(true);
     }

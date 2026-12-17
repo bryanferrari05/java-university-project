@@ -23,7 +23,7 @@ public final class AutenticazioneJdbc implements ServizioAutenticazione {
             throw new ErroreServizio(DATI_NON_VALIDI, "Username o password mancanti o troppo lunghi");
         }
         try {
-            User user = servizio.login(username.trim(), password);
+            User user = servizio.login(username.strip(), password);
             if (user == null) throw new ErroreServizio(CREDENZIALI_NON_VALIDE, "Credenziali non valide");
             ProfiloUtente.Ruolo role;
             try { role = ProfiloUtente.Ruolo.valueOf(user.getRuolo().toUpperCase(Locale.ROOT)); }
@@ -31,7 +31,7 @@ public final class AutenticazioneJdbc implements ServizioAutenticazione {
             return new ProfiloUtente(user.getIdUtente(), user.getUsername(), user.getNome(),
                     user.getCognome(), role, user.getResidenza());
         } catch (SQLException e) {
-            boolean unavailable = e.getSQLState() != null && e.getSQLState().startsWith("08");
+            boolean unavailable = e.getSQLState() != null && (e.getSQLState().startsWith("08") || e.getSQLState().equals("57014"));
             throw new ErroreServizio(unavailable ? SERVIZIO_NON_DISPONIBILE : ERRORE_INTERNO,
                     unavailable ? "Database non disponibile" : "Errore del servizio utenti");
         }

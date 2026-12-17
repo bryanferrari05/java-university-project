@@ -20,14 +20,21 @@ public final class RicercaServerPanel extends JPanel implements AutoCloseable {
     private final JTextField minimo = new JTextField(8), massimo = new JTextField(8), media = new JTextField(5);
     private final JCheckBox delivery = new JCheckBox("Delivery"), prenotazione = new JCheckBox("Prenotazione online");
     private final JButton cerca = Theme.styledButton("Cerca");
+    private final JButton apri = Theme.styledButton("Apri dettaglio");
+    private final CardLayout cards = new CardLayout();
+    private final JPanel risultati = new JPanel(new BorderLayout(8, 12));
+    private DettaglioServerPanel dettaglio;
     private final JLabel status = new JLabel("Indica un luogo per cercare.");
     private final RisultatiModel model = new RisultatiModel();
+    private final JTable table = new JTable(model);
     private SwingWorker<List<RistoranteSintesi>, Void> worker;
     private boolean closed;
 
     public RicercaServerPanel(SessioneRemota session) {
         this.session = session;
-        setLayout(new BorderLayout(8, 12));
+        setLayout(cards);
+        risultati.setOpaque(false);
+        add(risultati, "risultati");
         setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
         setBackground(Theme.BACKGROUND);
         JPanel filters = new JPanel(new GridBagLayout());
@@ -57,10 +64,10 @@ public final class RicercaServerPanel extends JPanel implements AutoCloseable {
         c.gridx = 3; cerca.setName("search"); filters.add(cerca, c);
         c.gridy = 4; c.gridx = 0; c.gridwidth = 4;
         filters.add(new JLabel("Prezzi e media facoltativi. Se filtrati, i dati non disponibili sono esclusi."), c);
-        add(filters, BorderLayout.NORTH);
-        JTable table = new JTable(model);
+        risultati.add(filters, BorderLayout.NORTH);
         table.setName("searchResults");
         table.setAutoCreateRowSorter(true);
+        table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
         table.setRowHeight(26);
         table.setFillsViewportHeight(true);
@@ -78,9 +85,25 @@ public final class RicercaServerPanel extends JPanel implements AutoCloseable {
         JScrollPane scroll = new JScrollPane(table);
         scroll.setColumnHeaderView(table.getTableHeader());
         scroll.setPreferredSize(new Dimension(800, 230));
-        add(scroll, BorderLayout.CENTER);
+        risultati.add(scroll, BorderLayout.CENTER);
         status.setName("searchStatus");
-        add(status, BorderLayout.SOUTH);
+        JPanel footer = new JPanel(new BorderLayout(8, 8));
+        footer.setOpaque(false);
+        footer.add(status, BorderLayout.CENTER);
+        apri.setName("searchDetail"); apri.setEnabled(false);
+        footer.add(apri, BorderLayout.EAST);
+        risultati.add(footer, BorderLayout.SOUTH);
+        table.getSelectionModel().addListSelectionListener(e -> apri.setEnabled(!closed && worker == null && table.getSelectedRow() >= 0));
+        apri.addActionListener(e -> apriDettaglio());
+        table.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override public void mouseClicked(java.awt.event.MouseEvent e) {
+                if (e.getClickCount() == 2 && SwingUtilities.isLeftMouseButton(e) && table.rowAtPoint(e.getPoint()) >= 0) apriDettaglio();
+            }
+        });
+        table.getInputMap().put(KeyStroke.getKeyStroke("ENTER"), "apriDettaglio");
+        table.getActionMap().put("apriDettaglio", new AbstractAction() {
+            @Override public void actionPerformed(java.awt.event.ActionEvent e) { apriDettaglio(); }
+        });
         cerca.addActionListener(e -> cerca());
         luogo.addActionListener(e -> cerca());
         if (!luogo.getText().isBlank()) SwingUtilities.invokeLater(this::cerca);
@@ -129,6 +152,17 @@ public final class RicercaServerPanel extends JPanel implements AutoCloseable {
         delivery.setEnabled(!busy);
         prenotazione.setEnabled(!busy);
         cerca.setEnabled(!busy);
+        apri.setEnabled(!busy && table.getSelectedRow() >= 0);
+    }
+
+    private void apriDettaglio() {
+        if (closed || worker != null || table.getSelectedRow() < 0) return;
+        int row = table.convertRowIndexToModel(table.getSelectedRow());
+        int id = (Integer) model.getValueAt(row, 10);
+        if (dettaglio != null) { dettaglio.close(); remove(dettaglio); }
+        dettaglio = new DettaglioServerPanel(session, id, () -> cards.show(this, "risultati"));
+        add(dettaglio, "dettaglio");
+        cards.show(this, "dettaglio");
     }
 
     /** Aggiorna la tabella con un solo evento, evitando ordinamenti ripetuti per ogni riga. */
@@ -154,6 +188,7 @@ public final class RicercaServerPanel extends JPanel implements AutoCloseable {
 
     @Override public void close() {
         closed = true;
+        if (dettaglio != null) dettaglio.close();
         if (worker != null) worker.cancel(true);
     }
 }

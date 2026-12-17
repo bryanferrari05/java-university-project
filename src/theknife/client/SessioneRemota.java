@@ -2,8 +2,10 @@ package theknife.client;
 
 import java.io.IOException;
 import theknife.common.dto.ProfiloUtente;
+import theknife.common.dto.DatiRegistrazione;
 import theknife.common.dto.FiltriRicerca;
 import theknife.common.dto.RistoranteSintesi;
+import theknife.common.dto.RistoranteDettaglio;
 import java.util.List;
 import theknife.service.api.ErroreServizio;
 
@@ -43,6 +45,17 @@ public final class SessioneRemota implements AutoCloseable {
         }
     }
 
+    /** Tentativo di registrazione indipendente dal login; chiude sempre la propria connessione. */
+    public int registra(DatiRegistrazione dati) throws IOException, ErroreServizio {
+        try {
+            int id = connetti().registra(dati);
+            synchronized (this) {
+                if (chiusa) throw new IOException("Registrazione interrotta");
+            }
+            return id;
+        } finally { close(); }
+    }
+
     /** Connette senza autenticazione: il luogo e usato per la ricerca iniziale della GUI. */
     public void ospite(String luogo) throws IOException {
         if (luogo == null || luogo.isBlank() || luogo.length() > 255) throw new IllegalArgumentException("Indica un luogo valido");
@@ -73,6 +86,13 @@ public final class SessioneRemota implements AutoCloseable {
         ClientTK connection = client;
         if (chiusa || connection == null) throw new IOException("Sessione chiusa");
         return connection.cerca(filtri);
+    }
+
+    /** Consultazione completa sulla connessione della GUI, fuori dal thread grafico. */
+    public RistoranteDettaglio dettaglio(int id) throws IOException, ErroreServizio {
+        ClientTK connection = client;
+        if (chiusa || connection == null) throw new IOException("Sessione chiusa");
+        return connection.dettaglio(id);
     }
 
     /** Verifica sul server che la sessione sia ancora autenticata. */

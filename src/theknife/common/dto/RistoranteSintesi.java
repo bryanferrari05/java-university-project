@@ -4,7 +4,7 @@ import java.math.BigDecimal;
 
 /**
  * Dati di un risultato della ricerca, indipendenti da Swing, CSV e JDBC.
- * Il dettaglio completo e le recensioni saranno oggetto di contratti successivi.
+ * Il dettaglio completo e le recensioni sono disponibili in RistoranteDettaglio.
  * @param id identificatore positivo del ristorante, non indice nella lista dei risultati
  * @param nome nome del locale
  * @param citta citta

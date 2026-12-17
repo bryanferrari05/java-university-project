@@ -5,6 +5,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.LocalDate;
 import theknife.model.User;
 
 /**
@@ -121,6 +122,12 @@ public class UtenteRepository {
             String passwordHash,
             String residenza,
             String ruolo) throws SQLException {
+        return salvaUtenteConId(nome, cognome, username, passwordHash, residenza, ruolo, null);
+    }
+
+    /** Inserimento atomico con data di nascita opzionale; il vincolo UNIQUE protegge gli accessi concorrenti. */
+    public int salvaUtenteConId(String nome, String cognome, String username, String passwordHash,
+            String residenza, String ruolo, LocalDate dataNascita) throws SQLException {
 
         String sql = """
             INSERT INTO utenti (
@@ -129,9 +136,10 @@ public class UtenteRepository {
                 username,
                 password_hash,
                 residenza,
+                data_nascita,
                 id_ruolo
             )
-            SELECT ?, ?, ?, ?, ?, id_ruolo
+            SELECT ?, ?, ?, ?, ?, ?, id_ruolo
             FROM ruoli
             WHERE nome_ruolo = ?
             RETURNING id_utente
@@ -147,7 +155,9 @@ public class UtenteRepository {
             stmt.setString(3, username);
             stmt.setString(4, passwordHash);
             stmt.setString(5, residenza);
-            stmt.setString(6, ruolo);
+            stmt.setObject(6, dataNascita, java.sql.Types.DATE);
+            stmt.setString(7, ruolo);
+            stmt.setQueryTimeout(4);
 
             try (ResultSet rs = stmt.executeQuery()) {
                 if (rs.next()) {
@@ -157,6 +167,30 @@ public class UtenteRepository {
         }
 
         return 0;
+    }
+
+    /** Dati interni al solo server: il modello restituito non contiene password o hash. */
+    public record CredenzialiUtente(User utente, String passwordHash) {
+        @Override public String toString() { return "CredenzialiUtente[passwordHash=<omesso>]"; }
+    }
+
+    /** Carica il formato hash per la verifica applicativa, fuori dalla connessione JDBC. */
+    public CredenzialiUtente caricaCredenziali(String username) throws SQLException {
+        String sql = """
+                SELECT u.id_utente,u.username,u.nome,u.cognome,u.residenza,u.password_hash,r.nome_ruolo
+                FROM utenti u JOIN ruoli r ON u.id_ruolo=r.id_ruolo
+                WHERE LOWER(u.username)=LOWER(?)
+                """;
+        try (var conn = config.apriConnessione(); var stmt = conn.prepareStatement(sql)) {
+            stmt.setQueryTimeout(4);
+            stmt.setString(1, username);
+            try (var rs = stmt.executeQuery()) {
+                if (!rs.next()) return null;
+                return new CredenzialiUtente(new User(rs.getInt("id_utente"), rs.getString("username"), null,
+                        rs.getString("nome"), rs.getString("cognome"), rs.getString("nome_ruolo"), rs.getString("residenza")),
+                        rs.getString("password_hash"));
+            }
+        }
     }
 
 

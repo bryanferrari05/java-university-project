@@ -9,6 +9,10 @@ import java.nio.charset.StandardCharsets;
 import theknife.network.ProtocolloCollegamento;
 import theknife.network.ProtocolloAutenticazione;
 import theknife.network.ProtocolloRicerca;
+import theknife.network.ProtocolloDettaglio;
+import theknife.network.ProtocolloRegistrazione;
+import theknife.common.dto.DatiRegistrazione;
+import theknife.common.dto.RistoranteDettaglio;
 import theknife.common.dto.FiltriRicerca;
 import theknife.common.dto.RistoranteSintesi;
 import java.util.List;
@@ -51,6 +55,9 @@ public final class ClientTK implements AutoCloseable {
         if (comando != null && (comando.equals("TK1\tSEARCH") || comando.startsWith("TK1\tSEARCH\t"))) {
             throw new IllegalArgumentException("Usare cerca() per leggere tutti i risultati");
         }
+        if (comando != null && (comando.equals("TK1\tDETAIL") || comando.startsWith("TK1\tDETAIL\t"))) {
+            throw new IllegalArgumentException("Usare dettaglio() per leggere la risposta completa");
+        }
         return scambia(comando);
     }
 
@@ -74,6 +81,17 @@ public final class ClientTK implements AutoCloseable {
      * @throws ErroreServizio per esito negativo del login */
     public ProfiloUtente login(String username, String password) throws IOException, ErroreServizio {
         return profiloRisposta(richiesta(ProtocolloAutenticazione.login(username, password)), "LOGIN");
+    }
+
+    /** Crea un account senza effettuare il login; ritorna soltanto l'ID assegnato. */
+    public int registra(DatiRegistrazione dati) throws IOException, ErroreServizio {
+        try {
+            if (dati == null) throw new IllegalArgumentException("Dati di registrazione mancanti.");
+            dati.valida();
+        } catch (IllegalArgumentException e) { throw new ErroreServizio(ErroreServizio.Codice.DATI_NON_VALIDI, e.getMessage()); }
+        String response = richiesta(ProtocolloRegistrazione.richiesta(dati));
+        try { return ProtocolloRegistrazione.identificatore(response); }
+        catch (IllegalArgumentException e) { close(); throw new IOException("Risposta registrazione non valida"); }
     }
 
     /** @return profilo della sessione corrente
@@ -123,6 +141,19 @@ public final class ClientTK implements AutoCloseable {
         } catch (IOException | IllegalArgumentException e) {
             close();
             throw new IOException("Risposta ricerca interrotta o non valida");
+        }
+    }
+
+    /** Legge l'intero dettaglio atomicamente rispetto a ricerca, login e heartbeat. */
+    public synchronized RistoranteDettaglio dettaglio(int id) throws IOException, ErroreServizio {
+        if (id <= 0) throw new ErroreServizio(ErroreServizio.Codice.DATI_NON_VALIDI, "Identificatore ristorante non valido");
+        try {
+            var result = ProtocolloDettaglio.leggi(richiesta(ProtocolloDettaglio.richiesta(id)), input);
+            if (result.sintesi().id() != id) throw new IllegalArgumentException();
+            return result;
+        } catch (IOException | IllegalArgumentException e) {
+            close();
+            throw new IOException("Risposta dettaglio interrotta o non valida");
         }
     }
 

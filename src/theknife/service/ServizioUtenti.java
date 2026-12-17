@@ -1,11 +1,8 @@
 
 package theknife.service;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.sql.SQLException;
-import java.util.HexFormat;
+import java.time.LocalDate;
 
 import theknife.database.UtenteRepository;
 import theknife.model.User;
@@ -46,19 +43,15 @@ public class ServizioUtenti {
             String username,
             String password,
             String ruolo) throws SQLException {
-
-        String passwordHash = hashPassword(password);
-
-        return repository.salvaUtenteConId(
-            nome,
-            cognome,
-            username,
-            passwordHash,
-            residenza,
-            ruolo
-        );
+        return registraUtente(nome, cognome, residenza, username, password, ruolo, null);
     }
 
+    /** Registra anche la data di nascita facoltativa, usando PBKDF2 con salt casuale. */
+    public int registraUtente(String nome, String cognome, String residenza, String username,
+            String password, String ruolo, LocalDate dataNascita) throws SQLException {
+        return repository.salvaUtenteConId(nome, cognome, username, PasswordUtenti.crea(password),
+                residenza, ruolo, dataNascita);
+    }
 
     /**
      * Autentica un utente e restituisce il suo profilo.
@@ -66,33 +59,8 @@ public class ServizioUtenti {
     public User login(String username, String password)
             throws SQLException {
 
-        String passwordHash = hashPassword(password);
-
-        return repository.autenticaUtente(
-            username, passwordHash
-        );
-    }
-
-    /**
-     * Calcola l'hash SHA-256 della password.
-     * Compatibile con il sistema della Parte A.
-     */
-    private String hashPassword(String password) {
-
-        try {
-            MessageDigest digest =
-                MessageDigest.getInstance("SHA-256");
-
-            byte[] hash = digest.digest(
-                password.getBytes(StandardCharsets.UTF_8)
-            );
-
-            return HexFormat.of().formatHex(hash);
-
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(
-                "Algoritmo SHA-256 non disponibile", e
-            );
-        }
+        var credenziali = repository.caricaCredenziali(username);
+        return credenziali != null && PasswordUtenti.verifica(password, credenziali.passwordHash())
+                ? credenziali.utente() : null;
     }
 }

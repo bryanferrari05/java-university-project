@@ -51,7 +51,7 @@ public final class GuiLoginChecks {
                 check(find(home.get(), "profileRuolo", JTextField.class).getText().equals("Cliente"), "Home mostra ruolo remoto");
                 check(SectionPanels.CURRENT_USER == legacyUser, "Sessione remota non modifica stato CSV");
                 check(!hasButton(home.get(), "Preferiti") && !hasButton(home.get(), "Recensioni"), "Nessuna azione CSV nella home remota");
-                preview(a.get(), "login.png", 650, 400);
+                preview(a.get(), "login.png", 760, 560);
                 preview(home.get(), "home.png", 800, 480);
                 find(home.get(), "logout", JButton.class).doClick();
             });

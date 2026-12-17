@@ -13,7 +13,7 @@ public final class LoginServerFrame extends JFrame {
         panel = new LoginServerPanel(host, port, this::apriHome, this::dispose);
         setContentPane(panel);
         pack();
-        setMinimumSize(new java.awt.Dimension(680, 440));
+        setMinimumSize(new java.awt.Dimension(760, 560));
         setLocationRelativeTo(null);
         setVisible(true);
     }

@@ -1,0 +1,363 @@
+THEKNIFE - LABORATORIO INTERDISCIPLINARE B
+PASSAGGIO DI CONSEGNE PER UNA NUOVA CHAT
+Aggiornato al 17 dicembre 2026
+
+Sto completando TheKnife per il Laboratorio Interdisciplinare B dell'Università
+dell'Insubria. Il progetto deriva dal Lab A, applicazione Java Swing con CSV.
+Abbiamo già implementato parte della migrazione a client/server e PostgreSQL.
+
+Prima di modificare il codice, leggi questo riepilogo e verifica il repository.
+Non ripartire da zero e non rifare componenti già funzionanti.
+
+1. REPOSITORY E SPECIFICHE
+
+Cartella di lavoro Windows:
+C:\Users\aranh\OneDrive - Università degli Studi dell'Insubria\Documenti\GitHub
+
+Tutti i percorsi successivi sono relativi a questa cartella.
+
+PDF da seguire, nella radice:
+- 01_LabB_IntroduzioneCorso (1).pdf
+- 02_LabB_Specifiche_Progetto_TheKnife (1).pdf
+- 03_LabB_DocumentazioneProgetto (1).pdf
+- 04_LabB_Maven quickstart (1).pdf
+
+Obiettivo finale: GUI Java, server e client separati, PostgreSQL tramite JDBC,
+più client contemporanei, due JAR eseguibili distinti, Maven e documentazione
+completa con manuali PDF, UML, ER e JavaDoc.
+
+2. COME ABBIAMO DIVISO IL LAVORO
+
+IO mi occupo principalmente di:
+- Collegamento client/server, protocollo e connessioni.
+- Concorrenza del server, thread e gestione delle risorse.
+- Sessioni separate, login/logout e autorizzazioni all'ingresso delle operazioni.
+- Collegamento della GUI al server, mantenendo Swing reattivo.
+- UML dell'architettura/interazioni, test di rete e concorrenza.
+
+IL MIO COMPAGNO si occupa principalmente di:
+- Progettazione ER e schema relazionale.
+- PostgreSQL, script SQL e importazione.
+- Repository e servizi Java JDBC.
+- Query, proprietà dei dati, vincoli e transazioni.
+- Documentazione e test del database.
+
+Contratti condivisi, integrazione, Maven, manuali finali e collaudo sono comuni.
+Il compagno probabilmente ha già un ER, ma il suo lavoro fuori dal repository
+non è stato verificato: va recuperato e confrontato con lo schema effettivo.
+
+Durante la chat ho autorizzato l'assistente ad anticipare anche attività DB.
+Creazione/importazione, adattamento del login JDBC e ricerca JDBC sono già
+realizzati: non vanno nuovamente trattati come attività da iniziare da zero.
+Coordinare i cambiamenti con il compagno per evitare implementazioni divergenti.
+
+3. ARCHITETTURA ATTUALE
+
+GUI Swing
+  -> SessioneRemota / ClientTK
+  -> TCP
+  -> ServerTK / SessioneClient
+  -> servizi applicativi JDBC
+  -> PostgreSQL, database dbTK
+
+Il client non deve conoscere le credenziali PostgreSQL né aprire JDBC.
+Il server chiede la configurazione DB all'avvio.
+
+Durante lo sviluppo possiamo avere database locali indipendenti. GitHub conserva
+codice, script, dataset e istruzioni di ricostruzione: non sincronizza le righe
+dei database locali.
+
+Per la dimostrazione: PC 1 con PostgreSQL e server Java, PC 2 con client Java;
+anche sul PC 1 si può aprire un secondo client. Tutti usano lo stesso server e DB.
+
+4. DATABASE GIÀ PREPARATO
+
+PostgreSQL è stato installato sul mio Windows durante la chat, versione rilevata
+17.12, porta 5432. Ho creato dbTK e verificato personalmente 17.744 ristoranti.
+Il nome dbTK mantiene le maiuscole: attenzione alla quotatura se creato a mano.
+
+Nella cartella database:
+- schema.sql: ruoli, utenti, ristoranti, gestione_ristoranti, recensioni, preferiti.
+- crea_database.sql: creazione del database tramite psql.
+- dati_iniziali.sql: inserimento dei due ruoli applicativi.
+- setup_database.py: controllo CSV, generazione SQL, creazione e popolamento.
+- verifica.sql: query di controllo.
+- README.md: istruzioni dettagliate.
+
+Non ricreare o svuotare il DB di sviluppo per eseguire i test. Esistono runner
+che preparano cluster PostgreSQL temporanei isolati.
+
+L'importazione iniziale confermata sul mio PC comprende ristoranti e due ruoli.
+Non dare per scontati account applicativi già creati: potrebbero essere stati
+aggiunti successivamente, ma va verificato. Il comando CreaUtenteTK permette
+di creare esplicitamente un account, senza password predefinite.
+
+PROBLEMA DATI STORICI:
+I CSV hanno solo 2 utenti ma varie proprietà e recensioni rimandano a utenti
+assenti. Il popolamento completo rigoroso si blocca. L'opzione esplicita
+--full --skip-orphans importa solo i dati recuperabili e segnala le esclusioni.
+Sul dataset esaminato: 2 utenti, 1 associazione a gestore e 8 recensioni
+recuperabili; 6 associazioni e 10 recensioni con riferimenti mancanti.
+Non inventare account per nascondere il problema. Recuperare gli originali
+oppure concordare esplicitamente le esclusioni.
+
+5. FUNZIONALITÀ REMOTE GIÀ IMPLEMENTATE
+
+- Server TCP concorrente e client da terminale.
+- PING/PONG, chiusura connessione, timeout e gestione saturazione.
+- Login reale TCP -> JDBC -> PostgreSQL.
+- Sessione privata per connessione, profilo corrente e logout.
+- Configurazione DB all'avvio del server.
+- Comando interattivo per creare un account applicativo nel DB.
+- Login grafico remoto con host/porta e credenziali applicative.
+- Richieste in background tramite SwingWorker.
+- Annullamento del login e corretta chiusura dei socket.
+- Home con profilo e ruolo restituiti dal server.
+- Accesso ospite indicando soltanto il luogo.
+- Ricerca JDBC dalla GUI, senza lettura dei CSV.
+- Ricerca iniziale per luogo dell'ospite o domicilio dell'utente.
+- Tabella ordinabile: ristoranti, prezzi, servizi, media/conteggio e sintesi.
+- Filtri combinabili per luogo, nome, cucina, prezzi minimo/massimo,
+  delivery, prenotazione e media delle recensioni.
+
+Guida aggiornata: doc/RICERCA_REMOTA.md.
+
+6. REGOLE DA PRESERVARE
+
+- Luogo obbligatorio per la ricerca; filtri combinati in AND.
+- Prezzi: limiti inclusivi, minimo e massimo indipendentemente facoltativi.
+- Fasce come €€ e $$ non diventano importi inventati.
+- Prezzo sconosciuto: NULL/N/D; escluso se si richiede un filtro numerico.
+- Il filtro stelle usa la media delle recensioni degli utenti, non Michelin.
+- Senza recensioni, il locale non soddisfa un filtro sulla media minima.
+- Confronto sulla media non arrotondata; arrotondare solo la visualizzazione.
+- Query parametrizzate: input testuale trattato come dato.
+- Username confrontati senza distinzione di maiuscole; password non private
+  degli spazi e non normalizzate.
+- Nessuna risposta deve contenere password o hash.
+- Un login fallito lascia la connessione non autenticata.
+- Una nuova connessione richiede un nuovo login.
+- Non imporre automaticamente una sola recensione per cliente/ristorante:
+  questo vincolo non è esplicitamente richiesto dalle specifiche.
+
+7. COMPONENTI DA LEGGERE PRIMA DI CONTINUARE
+
+src/theknife/server/
+  ServerTK.java: ascolto, worker e gestione connessioni.
+  SessioneClient.java: stato privato e smistamento operazioni della connessione.
+
+src/theknife/client/
+  ClientTK.java: richieste/risposte TCP e client da terminale.
+  SessioneRemota.java: connessione posseduta dalla GUI e relativo ciclo di vita.
+
+src/theknife/network/
+  ProtocolloCollegamento.java: framing.
+  ProtocolloAutenticazione.java: login/profilo/errori.
+  ProtocolloRicerca.java: filtri e risultati di ricerca.
+
+src/theknife/common/dto/
+  ProfiloUtente.java, FiltriRicerca.java, RistoranteSintesi.java.
+
+src/theknife/service/
+  AutenticazioneJdbc.java, RicercaJdbc.java, ServizioUtenti.java.
+  api/: interfacce dei servizi ed ErroreServizio.java.
+
+src/theknife/database/
+  ConfigurazioneDatabase.java, UtenteRepository.java, CreaUtenteTK.java.
+  Sono presenti anche classi JDBC e programmi di prova precedenti.
+
+src/theknife/gui/
+  LoginServerFrame.java, LoginServerPanel.java.
+  HomeServerFrame.java, HomeServerPanel.java.
+  RicercaServerPanel.java.
+
+src/theknife/TheKnife.java:
+  Avvio ordinario remoto, oppure versione locale con --csv.
+
+8. PROTOCOLLO E CONCORRENZA
+
+Protocollo applicativo TK1: campi separati da TAB, testi Base64 UTF-8.
+Base64 NON è cifratura: il trasporto è ancora TCP in chiaro, destinato per ora
+a localhost o rete privata di prova.
+
+Framing a righe: massimo 8192 byte per singolo messaggio.
+La ricerca invia intestazione con conteggio e poi una riga per ristorante:
+non tronca un elenco al limite di una sola riga. Limite protettivo: 100.000
+risultati per risposta, altrimenti serve restringere la ricerca.
+
+Una ricerca legge l'intera risposta atomicamente sulla connessione prima di
+permettere altre richieste, così heartbeat e righe dei risultati non si mescolano.
+
+Massimo 16 connessioni attive: un worker per connessione, senza coda di attesa
+dei worker. Timeout di inattività server 60 secondi. GUI: controllo sessione
+ogni 20 secondi in background. Ogni operazione JDBC usa una connessione propria.
+
+9. VERSIONE CSV ANCORA PRESENTE
+
+Avvio ordinario: GUI remota. Avvio con --csv: versione locale precedente.
+Le modalità devono restare separate. Non usare identità PostgreSQL per scrivere
+nei CSV e non riattaccare vecchi pannelli personali alla home remota senza
+migrare i servizi e gli identificatori.
+
+Sono già state corrette discrepanze della versione CSV: filtro sulla media
+delle recensioni, prezzi numerici noti, campi dei nuovi locali, riepiloghi,
+modifica/eliminazione dopo risposta, associazione della risposta alla recensione
+selezionata e salvataggi più affidabili. Vedere doc/CORREZIONI_CSV.md.
+Non annullare queste correzioni durante la migrazione.
+
+10. PROSSIMO LAVORO, IN ORDINE CONSIGLIATO
+
+A. DETTAGLIO COMPLETO E LETTURA RECENSIONI
+Contratto/DTO, query JDBC, protocollo, client e schermata aperta dal risultato
+selezionato. Mostrare caratteristiche, coordinate, servizi, recensioni, risposte,
+media e conteggio. Le recensioni devono essere anonime per gli ospiti:
+filtrare l'identità dell'autore sul server, non soltanto nasconderla nella GUI.
+
+B. REGISTRAZIONE REMOTA DALLA GUI
+Esistono la base JDBC e il comando di creazione account, ma manca la registrazione
+remota nel prodotto. Concordare contratto e gestire ruolo, validazioni,
+username duplicati ed errori.
+
+C. PREFERITI
+Aggiunta, rimozione ed elenco su PostgreSQL per il cliente autenticato.
+L'identità dell'utente deriva dalla sessione del server.
+
+D. SCRITTURA RECENSIONI
+Inserimento, modifica ed eliminazione delle proprie recensioni. Controllare
+autore, stelle 1-5 e testo; aggiornare statistiche e persistenza. Una risposta
+del gestore non deve impedire all'autore di modificare/eliminare la recensione.
+
+E. FUNZIONI DEL GESTORE
+Inserimento del locale e associazione al proprietario in una transazione;
+elenco dei propri locali e riepiloghi; lettura e risposta alle recensioni
+dei propri ristoranti.
+
+F. CORRETTEZZA DELLE SCRITTURE CONCORRENTI
+Gestire username/preferiti duplicati e risposte simultanee. Il campo testuale
+della risposta non impedisce da solo sovrascritture: usare un'operazione atomica
+appropriata, per esempio aggiornamento condizionale e controllo delle righe
+aggiornate. Operazioni composte con commit/rollback coerenti.
+
+Integrare un servizio alla volta e provarlo subito attraverso rete e GUI.
+HO SCELTO DI PROCEDERE CON SERVIZI REALI, SENZA IMPLEMENTAZIONI FITTIZIE
+DI LOGIN O RICERCA.
+
+11. LAVORI FINALI ANCORA NECESSARI
+
+- Recuperare l'ER del compagno e confrontarlo con schema relazionale e SQL.
+- Coordinare il nome attuale ristoranti con quello esplicito nelle specifiche,
+  RistorantiTheKnife, aggiornando insieme le query.
+- Completare errori, autorizzazioni, transazioni e test delle scritture.
+- Decidere il trattamento definitivo delle password: per compatibilità il
+  servizio attuale usa ancora SHA-256 senza salt.
+- Proteggere il trasporto prima dell'esposizione su reti non fidate.
+- Collaudare finestre complete e due PC reali. I test localhost non certificano
+  la dimostrazione fra postazioni.
+- Completare Maven, risorse grafiche, esecuzione dei test e produzione di due
+  JAR distinti con dipendenze corrette.
+- Collegare/documentare il setup DB nel flusso Maven richiesto.
+- Aggiornare manuali PDF, UML statico/dinamico, ER, JavaDoc e istruzioni.
+- Completare autori, matricole e sede nelle intestazioni e materiali di consegna.
+
+I vecchi manuali descrivono ancora prevalentemente il Lab A. I piani contengono
+note storiche e checklist non sempre aggiornate: prevalgono codice attuale
+e guide delle tappe più recenti.
+
+12. AMBIENTE E COMANDI
+
+Destinazione di compilazione Java 21. Driver PostgreSQL JDBC 42.7.8, dichiarato
+nel pom.xml. Il progetto usa src come percorso sorgenti personalizzato:
+non serve riorganizzare tutto in moduli per iniziare. Verificare nuovamente la
+disponibilità di Maven nel PATH; in una fase precedente non era disponibile.
+
+Da PowerShell, nella radice del progetto, compilare:
+
+$sorgenti = (Get-ChildItem src -Recurse -Filter *.java).FullName
+javac --release 21 -encoding UTF-8 -d target/rete $sorgenti
+
+Avvio del server:
+
+$cp = "target/rete;$env:USERPROFILE\.m2\repository\org\postgresql\postgresql\42.7.8\postgresql-42.7.8.jar"
+java -cp $cp theknife.server.ServerTK
+
+Il server chiede host, porta, DB e credenziali PostgreSQL. Non salvare password
+nel repository o negli argomenti. La cache Maven indicata esisteva sul mio PC;
+su un altro PC il driver va risolto o collocato nel classpath appropriato.
+
+Avvio GUI, in un altro terminale:
+
+java -cp target/rete theknife.TheKnife
+
+Versione CSV:
+
+java -cp target/rete theknife.TheKnife --csv
+
+Client diagnostico da terminale:
+
+java -cp target/rete theknife.client.ClientTK
+
+Creazione esplicita di un account applicativo:
+
+java -cp $cp theknife.database.CreaUtenteTK
+
+Avvio del solo collegamento diagnostico, senza DB e senza autenticazione:
+
+java -cp target/rete theknife.server.ServerTK --solo-rete
+
+Su due PC il server può essere avviato con gli argomenti 5050 0.0.0.0; nel
+client indicare l'IPv4 reale del PC server, non 0.0.0.0. Verificare raggiungibilità
+e firewall della rete privata. Non serve esporre PostgreSQL direttamente ai client.
+
+I vecchi JAR non sono stati rigenerati: per provare le modifiche usare le classi
+ricompilate. Riavviare il server quando vengono modificati i suoi componenti.
+
+Sul mio PC il comando python richiama talvolta il collegamento Microsoft Store.
+L'interprete usato con successo è:
+
+& "C:\Users\aranh\AppData\Local\Python\pythoncore-3.14-64\python.exe" tests/run_login_tests.py
+
+Il client grafico non ha bisogno del driver JDBC; il server sì.
+
+13. TEST DISPONIBILI E LIMITI DELLE VERIFICHE
+
+Runner principali:
+- tests/run_network_tests.py
+- tests/run_login_tests.py
+- tests/run_csv_tests.py
+- tests/test_database_setup.py
+
+Ultimi risultati verificati:
+- 21 controlli del collegamento TCP, inclusi 100 PING concorrenti.
+- 22 controlli login TCP/JDBC.
+- 19 controlli sui componenti del login grafico.
+- 27 controlli ricerca TCP/JDBC/GUI.
+- Regressioni CSV e lettura dell'intero dataset.
+- Prove del setup SQL, rollback e riallineamento delle sequenze.
+
+Le prove JDBC usano cluster temporanei, porte libere, dati di prova e arresto
+finale. Non devono usare il DB personale con i 17.744 ristoranti.
+
+Sono stati ispezionati i rendering dei pannelli. Non dichiarare però completati
+il collaudo interattivo di tutte le finestre o la dimostrazione su due PC.
+
+14. GUIDE NEL REPOSITORY
+
+- database/README.md: creazione, importazione, limiti dei dati storici.
+- doc/RICERCA_REMOTA.md: tappa remota più recente e relativi comandi.
+- doc/LOGIN_GRAFICO.md: login grafico e ciclo di vita della connessione.
+- doc/LOGIN_TCP_JDBC.md: autenticazione reale e creazione account.
+- doc/COLLEGAMENTO_TCP.md: origine del collegamento e test diagnostici.
+- doc/CONTRATTO_SERVIZI_INIZIALE.md: contratti iniziali; alcune proposte storiche
+  sui servizi fittizi sono state superate dalla scelta di usare servizi reali.
+- doc/PIANO_LAVORO_DUE_PERSONE.md: ripartizione delle responsabilità.
+- doc/PIANO_COMPLETAMENTO_LABB.md: piano generale con note di avanzamento storiche.
+- doc/CORREZIONI_CSV.md: correzioni della modalità locale.
+
+Al controllo del 17 dicembre 2026, prima di creare questo documento, git status
+--short era pulito. Ricontrollarlo prima di intervenire: non significa che tutto
+sia necessariamente già pubblicato su GitHub. Non eliminare modifiche dell'utente.
+
+RIPRESA RICHIESTA NELLA NUOVA CHAT:
+Procedere dal dettaglio completo del ristorante e dalla lettura delle recensioni
+via server, preservando il lavoro funzionante e coordinando le nuove query
+con il compagno. Prima verificare lo stato corrente dei file.
