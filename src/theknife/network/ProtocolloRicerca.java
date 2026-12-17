@@ -29,9 +29,14 @@ public final class ProtocolloRicerca {
                 flag(p[7]), flag(p[8]), p[9].isEmpty() ? null : Double.valueOf(p[9]));
     }
     public static List<String> risposta(List<RistoranteSintesi> results) {
+        return risposta(results, "SEARCH");
+    }
+    /** SEARCH e FAVORITES condividono il formato dei singoli ristoranti. */
+    public static List<String> risposta(List<RistoranteSintesi> results, String operation) {
+        validaOperazione(operation);
         if (results.size() > MAX_RESULTS) throw new IllegalArgumentException("Troppi risultati");
         List<String> lines = new ArrayList<>();
-        lines.add("TK1\tOK\tSEARCH\t" + results.size());
+        lines.add("TK1\tOK\t" + operation + "\t" + results.size());
         for (RistoranteSintesi r : results) {
             String line = String.join("\t", "TK1", "RISTORANTE", Integer.toString(r.id()), codifica(r.nome()),
                     codifica(r.citta()), codifica(r.nazione()), codifica(r.indirizzo()), codifica(r.cucina()), decimal(r.prezzoMedioEuro()),
@@ -44,11 +49,18 @@ public final class ProtocolloRicerca {
         return lines;
     }
     public static int conteggio(String header) {
+        return conteggio(header, "SEARCH");
+    }
+    public static int conteggio(String header, String operation) {
+        validaOperazione(operation);
         String[] p = header.split("\t", -1);
-        if (p.length != 4 || !p[0].equals("TK1") || !p[1].equals("OK") || !p[2].equals("SEARCH")) throw new IllegalArgumentException();
+        if (p.length != 4 || !p[0].equals("TK1") || !p[1].equals("OK") || !p[2].equals(operation)) throw new IllegalArgumentException();
         int count = Integer.parseInt(p[3]);
         if (count < 0 || count > MAX_RESULTS) throw new IllegalArgumentException();
         return count;
+    }
+    private static void validaOperazione(String operation) {
+        if (!"SEARCH".equals(operation) && !ProtocolloPreferiti.ELENCO.equals(operation)) throw new IllegalArgumentException();
     }
     public static RistoranteSintesi ristorante(String line) {
         if (line == null) throw new IllegalArgumentException();

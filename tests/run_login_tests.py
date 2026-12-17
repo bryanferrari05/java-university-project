@@ -50,7 +50,8 @@ def run():
             classes = temp / "classes"
             sources = list((ROOT / "src").rglob("*.java")) + [ROOT / "tests/theknife/LoginJdbcRegressionTest.java",
                        ROOT / "tests/theknife/GuiLoginChecks.java", ROOT / "tests/theknife/SearchJdbcChecks.java",
-                       ROOT / "tests/theknife/DetailJdbcChecks.java", ROOT / "tests/theknife/RegistrationJdbcChecks.java"]
+                       ROOT / "tests/theknife/DetailJdbcChecks.java", ROOT / "tests/theknife/RegistrationJdbcChecks.java",
+                       ROOT / "tests/theknife/FavoritesJdbcChecks.java", ROOT / "tests/theknife/ReviewsJdbcChecks.java"]
             subprocess.run(["javac", "--release", "21", "-encoding", "UTF-8", "-d", str(classes)]
                            + [str(p) for p in sources], check=True)
             subprocess.run(["java", "-Djava.awt.headless=true", "-cp", str(classes) + os.pathsep + str(args.jdbc),

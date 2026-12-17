@@ -11,6 +11,11 @@ import theknife.network.ProtocolloAutenticazione;
 import theknife.network.ProtocolloRicerca;
 import theknife.network.ProtocolloDettaglio;
 import theknife.network.ProtocolloRegistrazione;
+import theknife.network.ProtocolloPreferiti;
+import theknife.network.ProtocolloRecensioni;
+import theknife.common.dto.DatiRecensione;
+import theknife.common.dto.RecensionePersonale;
+import theknife.common.dto.VersioneRecensione;
 import theknife.common.dto.DatiRegistrazione;
 import theknife.common.dto.RistoranteDettaglio;
 import theknife.common.dto.FiltriRicerca;
@@ -52,11 +57,17 @@ public final class ClientTK implements AutoCloseable {
      * @throws IOException per timeout, chiusura o errore di rete; il socket viene chiuso
      */
     public synchronized String invia(String comando) throws IOException {
+        if (comando != null && (ProtocolloRecensioni.eScrittura(comando) || comando.equals("TK1\tMY_REVIEWS") || comando.startsWith("TK1\tMY_REVIEWS\t"))) {
+            throw new IllegalArgumentException("Usare le operazioni dedicate alle recensioni");
+        }
         if (comando != null && (comando.equals("TK1\tSEARCH") || comando.startsWith("TK1\tSEARCH\t"))) {
             throw new IllegalArgumentException("Usare cerca() per leggere tutti i risultati");
         }
         if (comando != null && (comando.equals("TK1\tDETAIL") || comando.startsWith("TK1\tDETAIL\t"))) {
             throw new IllegalArgumentException("Usare dettaglio() per leggere la risposta completa");
+        }
+        if (comando != null && (comando.equals("TK1\tFAVORITES") || comando.startsWith("TK1\tFAVORITES\t"))) {
+            throw new IllegalArgumentException("Usare preferiti() per leggere tutti i risultati");
         }
         return scambia(comando);
     }
@@ -117,7 +128,10 @@ public final class ClientTK implements AutoCloseable {
     }
 
     private String richiesta(String message) throws IOException, ErroreServizio {
-        String response = scambia(message);
+        return controllaErrore(scambia(message));
+    }
+    private String controllaErrore(String response) throws IOException, ErroreServizio {
+        if (response == null) { close(); throw new IOException("Il server ha chiuso la connessione"); }
         if (response.startsWith("TK1\tERROR\t")) {
             String[] parts = response.split("\t", -1);
             try {
@@ -131,17 +145,80 @@ public final class ClientTK implements AutoCloseable {
         return response;
     }
 
+    /** Lista personale letta per intero senza interleaving con heartbeat o scritture. */
+    public synchronized List<RecensionePersonale> mieRecensioni() throws IOException, ErroreServizio {
+        try { return ProtocolloRecensioni.leggiElenco(richiesta("TK1\tMY_REVIEWS"), input); }
+        catch (IOException | IllegalArgumentException e) { close(); throw new IOException("Elenco recensioni interrotto o non valido"); }
+    }
+    public int inserisciRecensione(int idRistorante, DatiRecensione dati) throws IOException, ErroreServizio {
+        String response = scriviRecensione(ProtocolloRecensioni.AGGIUNGI, idRistorante, null, dati);
+        try { return ProtocolloRecensioni.idCreato(response); }
+        catch (IllegalArgumentException e) { close(); throw new IOException("Risposta inserimento recensione non valida"); }
+    }
+    public void modificaRecensione(int id, String versione, DatiRecensione dati) throws IOException, ErroreServizio {
+        confermaRecensione(scriviRecensione(ProtocolloRecensioni.MODIFICA, id, versione, dati), ProtocolloRecensioni.MODIFICA);
+    }
+    public void eliminaRecensione(int id, String versione) throws IOException, ErroreServizio {
+        validaRecensione(id, versione, null, false);
+        confermaRecensione(richiesta(ProtocolloRecensioni.eliminazione(id, versione)), ProtocolloRecensioni.ELIMINA);
+    }
+    private synchronized String scriviRecensione(String operation, int id, String versione, DatiRecensione dati) throws IOException, ErroreServizio {
+        if (ProtocolloRecensioni.MODIFICA.equals(operation) && versione == null) throw new ErroreServizio(ErroreServizio.Codice.DATI_NON_VALIDI, "Versione della recensione mancante");
+        validaRecensione(id, versione, dati, true);
+        var lines = ProtocolloRecensioni.scrittura(operation, id, versione, dati);
+        try {
+            for (String line : lines) ProtocolloCollegamento.scrivi(socket.getOutputStream(), line);
+            return controllaErrore(ProtocolloCollegamento.leggi(input));
+        } catch (IOException | IllegalArgumentException e) {
+            close(); throw new IOException("Scrittura recensione non confermata. Aggiorna le tue recensioni prima di riprovare.");
+        }
+    }
+    private static void validaRecensione(int id, String versione, DatiRecensione dati, boolean scrittura) throws ErroreServizio {
+        try {
+            if (id <= 0) throw new IllegalArgumentException("Identificatore non valido");
+            if (!scrittura || versione != null) VersioneRecensione.valida(versione);
+            if (scrittura) {
+                if (dati == null) throw new IllegalArgumentException("Dati della recensione mancanti");
+                dati.valida();
+            }
+        } catch (IllegalArgumentException e) { throw new ErroreServizio(ErroreServizio.Codice.DATI_NON_VALIDI, e.getMessage()); }
+    }
+    private void confermaRecensione(String response, String operation) throws IOException {
+        if (!ProtocolloRecensioni.conferma(operation).equals(response)) { close(); throw new IOException("Risposta recensione non valida"); }
+    }
+
     /** Legge atomicamente intestazione e tutte le righe, senza interleaving con ME/heartbeat. */
     public synchronized List<RistoranteSintesi> cerca(FiltriRicerca filtri) throws IOException, ErroreServizio {
+        return elenco(ProtocolloRicerca.richiesta(filtri), "SEARCH");
+    }
+
+    /** Elenco personale letto atomicamente rispetto a tutte le altre richieste. */
+    public synchronized List<RistoranteSintesi> preferiti() throws IOException, ErroreServizio {
+        return elenco("TK1\tFAVORITES", ProtocolloPreferiti.ELENCO);
+    }
+
+    private List<RistoranteSintesi> elenco(String message, String operation) throws IOException, ErroreServizio {
         try {
-            int count = ProtocolloRicerca.conteggio(richiesta(ProtocolloRicerca.richiesta(filtri)));
+            int count = ProtocolloRicerca.conteggio(richiesta(message), operation);
             List<RistoranteSintesi> results = new ArrayList<>();
             for (int i = 0; i < count; i++) results.add(ProtocolloRicerca.ristorante(ProtocolloCollegamento.leggi(input)));
             return List.copyOf(results);
         } catch (IOException | IllegalArgumentException e) {
             close();
-            throw new IOException("Risposta ricerca interrotta o non valida");
+            throw new IOException("Risposta elenco ristoranti interrotta o non valida");
         }
+    }
+
+    /** @return true se il ristorante e stato aggiunto, false se gia salvato */
+    public boolean aggiungiPreferito(int id) throws IOException, ErroreServizio { return modificaPreferito(ProtocolloPreferiti.AGGIUNGI, id); }
+    /** @return true se rimosso, false se gia assente */
+    public boolean rimuoviPreferito(int id) throws IOException, ErroreServizio { return modificaPreferito(ProtocolloPreferiti.RIMUOVI, id); }
+
+    private boolean modificaPreferito(String operation, int id) throws IOException, ErroreServizio {
+        if (id <= 0) throw new ErroreServizio(ErroreServizio.Codice.DATI_NON_VALIDI, "Identificatore ristorante non valido");
+        String response = richiesta(ProtocolloPreferiti.richiesta(operation, id));
+        try { return ProtocolloPreferiti.modificato(response, operation); }
+        catch (IllegalArgumentException e) { close(); throw new IOException("Risposta preferiti non valida"); }
     }
 
     /** Legge l'intero dettaglio atomicamente rispetto a ricerca, login e heartbeat. */

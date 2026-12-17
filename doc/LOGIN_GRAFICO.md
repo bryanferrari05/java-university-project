@@ -1,6 +1,6 @@
 # Login grafico attraverso il server
 
-Aggiornamento: disponibile la [ricerca remota con accesso ospite](./RICERCA_REMOTA.md). La home ora include Ristoranti e Profilo; le limitazioni alla ricerca descritte nella prima tappa sotto sono superate. Preferiti e gestione recensioni restano successivi.
+Aggiornamento: disponibili la [ricerca remota con accesso ospite](./RICERCA_REMOTA.md), il [dettaglio con recensioni](./DETTAGLIO_REMOTO.md), la [registrazione remota](./REGISTRAZIONE_REMOTA.md), i [preferiti dei clienti](./PREFERITI_REMOTI.md) e la [scrittura delle recensioni](./RECENSIONI_REMOTE.md). Dal login si puo creare un account Cliente o Gestore e tornare ad accedere. La home include Ristoranti, Profilo e, per il cliente, Preferiti e Le mie recensioni.
 
 L'avvio ordinario di TheKnife apre ora il login remoto. La finestra chiede indirizzo e porta del server Java (predefiniti 127.0.0.1 e 5050), username e password applicativi. Il client grafico non apre JDBC, non richiede la password PostgreSQL e non consulta i CSV per autenticarsi.
 
@@ -20,7 +20,7 @@ $cp = "target/rete;$env:USERPROFILE\.m2\repository\org\postgresql\postgresql\42.
 java -cp $cp theknife.server.ServerTK
 ```
 
-Il server chiede host, porta, nome database e credenziali PostgreSQL. Restano gli stessi account applicativi creati con il comando CreaUtenteTK: non vengono aggiunti utenti automaticamente.
+Il server chiede host, porta, nome database e credenziali PostgreSQL. Gli account applicativi esistenti restano validi; nuovi account si creano esplicitamente con **Crea account** nel login oppure con il comando CreaUtenteTK. Non vengono aggiunti utenti automaticamente all'avvio.
 
 In un secondo terminale avviare il client grafico:
 
@@ -42,7 +42,7 @@ I vecchi JAR non vengono aggiornati da questi comandi: eseguire le classi ricomp
 6. Il logout viene richiesto al server in background, poi il socket viene chiuso e si riapre il login con indirizzo e porta precedenti. Se il server non risponde, il socket viene comunque chiuso.
 7. Chiudendo la finestra si arrestano timer e operazioni pendenti e si chiude la connessione. Il server invalida la sessione alla disconnessione. Annullando un login in corso non deve comparire successivamente una home inattesa.
 
-La home remota di questa tappa non espone ricerca, preferiti, recensioni, registrazione o gestione dei ristoranti: quei servizi non sono ancora collegati al server. Non riutilizza lo stato globale della GUI CSV e non mescola gli identificatori PostgreSQL con gli indici dei CSV. La ricerca JDBC sara la prossima integrazione.
+La home remota espone ricerca, consultazione del dettaglio, preferiti e gestione delle proprie recensioni; la registrazione e disponibile dal login. Le funzioni del gestore restano da integrare. La GUI remota non riutilizza lo stato globale CSV e non mescola gli identificatori PostgreSQL con gli indici dei CSV.
 
 La versione CSV rimane esplicitamente accessibile:
 

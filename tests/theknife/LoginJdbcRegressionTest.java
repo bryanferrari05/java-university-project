@@ -25,7 +25,7 @@ public final class LoginJdbcRegressionTest {
         int gestoreId = servizio.registraUtente("Mario", "Rossi", "Varese", "gestore_prova", PASS, "ristoratore");
         AutenticazioneJdbc auth = new AutenticazioneJdbc(config);
         SearchJdbcChecks.prepara(config);
-        try (ServerTK server = new ServerTK("127.0.0.1", 0, 8, 10_000, auth, new theknife.service.RicercaJdbc(config), new theknife.service.DettaglioJdbc(config), new theknife.service.RegistrazioneJdbc(config))) {
+        try (ServerTK server = new ServerTK("127.0.0.1", 0, 8, 10_000, auth, new theknife.service.RicercaJdbc(config), new theknife.service.DettaglioJdbc(config), new theknife.service.RegistrazioneJdbc(config), new theknife.service.PreferitiJdbc(config), new theknife.service.RecensioniJdbc(config))) {
             CompletableFuture<Void> loop = CompletableFuture.runAsync(() -> {
                 try { server.esegui(); } catch (Exception e) { throw new RuntimeException(e); }
             });
@@ -33,6 +33,8 @@ public final class LoginJdbcRegressionTest {
             SearchJdbcChecks.run(server.getPorta(), config, PASS);
             DetailJdbcChecks.run(server.getPorta(), config, PASS);
             RegistrationJdbcChecks.run(server.getPorta(), config);
+            FavoritesJdbcChecks.run(server.getPorta(), config, PASS);
+            ReviewsJdbcChecks.run(server.getPorta(), config, PASS);
             try (ClientTK a = new ClientTK("127.0.0.1", server.getPorta());
                  ClientTK b = new ClientTK("127.0.0.1", server.getPorta())) {
                 expected(Codice.NON_AUTENTICATO, a::profilo);

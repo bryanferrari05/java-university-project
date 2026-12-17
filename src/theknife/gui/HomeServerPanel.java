@@ -6,7 +6,7 @@ import theknife.client.SessioneRemota;
 import theknife.common.dto.ProfiloUtente;
 import theknife.utils.Theme;
 
-/** Home remota: solo profilo e sessione. Non importa controller o modelli CSV. */
+/** Home remota con ricerca e preferiti personali; non importa controller o modelli CSV. */
 public final class HomeServerPanel extends JPanel implements AutoCloseable {
     private final SessioneRemota session;
     private final Runnable onLogout;
@@ -18,6 +18,8 @@ public final class HomeServerPanel extends JPanel implements AutoCloseable {
     private boolean closed;
     private final ProfiloUtente profile;
     private final RicercaServerPanel search;
+    private final PreferitiServerPanel favorites;
+    private final MieRecensioniServerPanel reviews;
 
     public HomeServerPanel(SessioneRemota session, Runnable onLogout) {
         this.session = session;
@@ -37,10 +39,26 @@ public final class HomeServerPanel extends JPanel implements AutoCloseable {
         aggiungi(data, "Cognome", profile == null ? "" : profile.cognome(), "profileCognome");
         aggiungi(data, "Ruolo", profile == null ? "Ospite" : profile.ruolo() == ProfiloUtente.Ruolo.CLIENTE ? "Cliente" : "Ristoratore", "profileRuolo");
         aggiungi(data, "Domicilio", session.getLuogoIniziale(), "profileDomicilio");
-        data.add(new JLabel("Preferiti e gestione delle recensioni saranno disponibili nel prossimo aggiornamento."));
+        data.add(new JLabel(profile == null ? "Accedi come cliente per scrivere recensioni e salvare preferiti."
+                : profile.ruolo() == ProfiloUtente.Ruolo.CLIENTE ? "Gestisci le tue recensioni nella scheda Le mie recensioni."
+                : "Le funzioni di gestione dei ristoranti saranno disponibili nel prossimo aggiornamento."));
         search = new RicercaServerPanel(session);
         JTabbedPane tabs = new JTabbedPane();
+        tabs.setName("homeTabs");
         tabs.addTab("Ristoranti", search);
+        favorites = profile != null && profile.ruolo() == ProfiloUtente.Ruolo.CLIENTE ? new PreferitiServerPanel(session) : null;
+        if (favorites != null) {
+            tabs.addTab("Preferiti", favorites);
+            tabs.addChangeListener(e -> { if (tabs.getSelectedComponent() == favorites) favorites.attiva(); });
+            favorites.addPropertyChangeListener("recensioniCambiate", e -> search.segnalaRecensioniCambiate());
+        }
+        reviews = profile != null && profile.ruolo() == ProfiloUtente.Ruolo.CLIENTE ? new MieRecensioniServerPanel(session) : null;
+        if (reviews != null) {
+            tabs.addTab("Le mie recensioni", reviews);
+            tabs.addChangeListener(e -> { if (tabs.getSelectedComponent() == reviews) reviews.ingresso(); });
+            reviews.addPropertyChangeListener("recensioniCambiate", e -> search.segnalaRecensioniCambiate());
+        }
+        tabs.addChangeListener(e -> { if (tabs.getSelectedComponent() == search) search.aggiornaSeNecessario(); });
         tabs.addTab("Profilo", data);
         add(tabs, BorderLayout.CENTER);
         if (profile == null) logout.setText("Torna al login");
@@ -137,6 +155,8 @@ public final class HomeServerPanel extends JPanel implements AutoCloseable {
         heartbeat.stop();
         session.close();
         search.close();
+        if (favorites != null) favorites.close();
+        if (reviews != null) reviews.close();
         if (worker != null) worker.cancel(true);
     }
 }

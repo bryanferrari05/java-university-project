@@ -6,6 +6,8 @@ import theknife.common.dto.DatiRegistrazione;
 import theknife.common.dto.FiltriRicerca;
 import theknife.common.dto.RistoranteSintesi;
 import theknife.common.dto.RistoranteDettaglio;
+import theknife.common.dto.DatiRecensione;
+import theknife.common.dto.RecensionePersonale;
 import java.util.List;
 import theknife.service.api.ErroreServizio;
 
@@ -93,6 +95,20 @@ public final class SessioneRemota implements AutoCloseable {
         ClientTK connection = client;
         if (chiusa || connection == null) throw new IOException("Sessione chiusa");
         return connection.dettaglio(id);
+    }
+
+    /** Preferiti del solo utente della connessione; nessun ID utente trasmesso. */
+    public List<RistoranteSintesi> preferiti() throws IOException, ErroreServizio { return connessioneAttiva().preferiti(); }
+    public boolean aggiungiPreferito(int id) throws IOException, ErroreServizio { return connessioneAttiva().aggiungiPreferito(id); }
+    public boolean rimuoviPreferito(int id) throws IOException, ErroreServizio { return connessioneAttiva().rimuoviPreferito(id); }
+    public List<RecensionePersonale> mieRecensioni() throws IOException, ErroreServizio { return connessioneAttiva().mieRecensioni(); }
+    public int inserisciRecensione(int id, DatiRecensione dati) throws IOException, ErroreServizio { return connessioneAttiva().inserisciRecensione(id, dati); }
+    public void modificaRecensione(int id, String versione, DatiRecensione dati) throws IOException, ErroreServizio { connessioneAttiva().modificaRecensione(id, versione, dati); }
+    public void eliminaRecensione(int id, String versione) throws IOException, ErroreServizio { connessioneAttiva().eliminaRecensione(id, versione); }
+    private ClientTK connessioneAttiva() throws IOException {
+        ClientTK connection = client;
+        if (chiusa || connection == null) throw new IOException("Sessione chiusa");
+        return connection;
     }
 
     /** Verifica sul server che la sessione sia ancora autenticata. */

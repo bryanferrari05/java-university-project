@@ -39,6 +39,7 @@ Per il primo test non serve ricreare il database o reimportare i ristoranti. I J
 - La media minima e facoltativa, anche decimale, da 1 a 5. Tutti i filtri attivi si combinano in AND.
 - La tabella riporta nome, citta, cucina, prezzo medio in euro, servizi, media/conteggio, indirizzo, nazione e ID PostgreSQL. Scorrere orizzontalmente per le colonne aggiuntive; cliccare le intestazioni per ordinare.
 - Selezionare un risultato e premere **Apri dettaglio**, oppure usare doppio clic/Invio: la [consultazione completa](./DETTAGLIO_REMOTO.md) mostra caratteristiche, recensioni e risposte. Gli autori sono anonimi per gli ospiti direttamente sul server. Tornando ai risultati si conservano filtri, ordinamento e selezione.
+- Il cliente autenticato puo premere **Aggiungi ai preferiti** sul risultato selezionato; la nuova [scheda Preferiti](./PREFERITI_REMOTI.md) permette elenco personale, dettaglio e rimozione.
 
 Un prezzo sconosciuto o una media senza recensioni sono indicati come N/D. Un locale senza prezzo medio noto non soddisfa filtri numerici sul prezzo; un locale senza recensioni non soddisfa un filtro sulla media. Il confronto usa la media esatta; la tabella ne arrotonda soltanto la visualizzazione. I riconoscimenti Michelin non partecipano al filtro.
 
@@ -60,4 +61,4 @@ Le query sono parametrizzate; percentuali, underscore, apostrofi e frammenti SQL
 
 Il [runner JDBC](../tests/run_login_tests.py) comprende le [prove di ricerca](../tests/theknife/SearchJdbcChecks.java) su un cluster PostgreSQL temporaneo isolato: tutti i filtri, prezzi NULL, ristoranti senza recensioni, media esatta, input non validi, messaggi oltre la dimensione di una riga, 700 risultati, ricerca insieme a ME sulla stessa connessione, errore SQL e ripristino, accesso ospite dalla GUI e caricamento della tabella. Non modifica il database di sviluppo.
 
-La [versione CSV](./CORREZIONI_CSV.md) resta separata e avviabile con `--csv`. Il [dettaglio completo e il testo delle recensioni](./DETTAGLIO_REMOTO.md) sono ora integrati nel client remoto. Registrazione remota, preferiti, scritture e funzioni del gestore rimangono da integrare. Questa tappa non aggiunge ordini o prenotazioni effettive.
+La [versione CSV](./CORREZIONI_CSV.md) resta separata e avviabile con `--csv`. Il [dettaglio completo](./DETTAGLIO_REMOTO.md), la [registrazione](./REGISTRAZIONE_REMOTA.md), i [preferiti](./PREFERITI_REMOTI.md) e la [gestione delle proprie recensioni](./RECENSIONI_REMOTE.md) sono disponibili. Dopo scritture confermate, la ricerca viene riletta al ritorno per aggiornare medie e conteggi, mantenendo la selezione se il locale soddisfa ancora i filtri. Le funzioni del gestore rimangono da integrare; non sono aggiunti ordini o prenotazioni effettive.

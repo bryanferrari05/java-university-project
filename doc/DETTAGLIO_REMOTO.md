@@ -29,6 +29,8 @@ Entrare come ospite indicando un luogo, oppure effettuare il login. Nella tabell
 - **Informazioni:** indirizzo, citta, nazione, cucina, prezzo medio in euro e fascia originale, delivery, prenotazione online, coordinate, telefono, sito web, pagina del locale, riconoscimenti, Green Star, servizi, descrizione, media e conteggio delle recensioni.
 - **Recensioni:** stelle da 1 a 5, testo completo e risposta del gestore quando presente; riepilogo di media e conteggio. Le recensioni sono ordinate per ID crescente; lo schema attuale non contiene una data di pubblicazione.
 - **Aggiorna:** rilegge il dettaglio dal server. **Torna ai risultati:** conserva filtri, risultati, ordinamento e selezione.
+- Per il cliente autenticato, **Aggiungi ai preferiti** salva il locale su PostgreSQL; dal dettaglio aperto nella scheda Preferiti, il pulsante di ritorno riapre e aggiorna l'elenco personale.
+- **Scrivi recensione** apre il modulo del cliente con stelle e testo. Dopo il salvataggio, dettaglio e statistiche vengono riletti. Modifica ed eliminazione sono nella [scheda Le mie recensioni](./RECENSIONI_REMOTE.md).
 
 I dati mancanti sono indicati come N/D. Un prezzo simbolico come `€€` non viene convertito in un importo. Un locale senza recensioni mostra conteggio zero, media N/D e un messaggio esplicito nella scheda Recensioni. Gli URL sono consultabili e copiabili come testo. Non vengono avviati ordini o prenotazioni.
 
@@ -93,4 +95,4 @@ Le prove usano un cluster PostgreSQL temporaneo su porta libera, arrestato alla 
 
 Il collaudo automatizzato non sostituisce una prova interattiva completa delle finestre e la dimostrazione su due PC. I vecchi JAR non vengono aggiornati dalla compilazione sopra. La modalita CSV resta separata e avviabile con `--csv`.
 
-La prossima tappa e la registrazione remota dalla GUI; preferiti e operazioni di scrittura rimangono da implementare.
+La [registrazione remota dalla GUI](./REGISTRAZIONE_REMOTA.md), i [preferiti personali](./PREFERITI_REMOTI.md) e la [scrittura delle proprie recensioni](./RECENSIONI_REMOTE.md) sono disponibili. La prossima tappa sono le funzioni del gestore.

@@ -23,6 +23,10 @@ import theknife.service.DettaglioJdbc;
 import theknife.service.api.ServizioDettaglio;
 import theknife.service.api.ServizioRegistrazione;
 import theknife.service.RegistrazioneJdbc;
+import theknife.service.PreferitiJdbc;
+import theknife.service.api.ServizioPreferiti;
+import theknife.service.RecensioniJdbc;
+import theknife.service.api.ServizioRecensioni;
 import theknife.utils.Terminale;
 
 /** Server TCP con login JDBC e una sessione privata per ogni connessione. */
@@ -36,6 +40,8 @@ public final class ServerTK implements AutoCloseable {
     private final ServizioRicerca ricerca;
     private final ServizioDettaglio dettaglio;
     private final ServizioRegistrazione registrazione;
+    private final ServizioPreferiti preferiti;
+    private final ServizioRecensioni recensioni;
 
     /**
      * Prepara il server. Ogni connessione occupa al massimo un worker.
@@ -77,12 +83,28 @@ public final class ServerTK implements AutoCloseable {
     public ServerTK(String host, int port, int maxClients, int idleTimeout,
             ServizioAutenticazione autenticazione, ServizioRicerca ricerca, ServizioDettaglio dettaglio,
             ServizioRegistrazione registrazione) throws IOException {
+        this(host, port, maxClients, idleTimeout, autenticazione, ricerca, dettaglio, registrazione, null);
+    }
+
+    /** Crea il server con operazioni sui preferiti personali dei clienti. */
+    public ServerTK(String host, int port, int maxClients, int idleTimeout,
+            ServizioAutenticazione autenticazione, ServizioRicerca ricerca, ServizioDettaglio dettaglio,
+            ServizioRegistrazione registrazione, ServizioPreferiti preferiti) throws IOException {
+        this(host, port, maxClients, idleTimeout, autenticazione, ricerca, dettaglio, registrazione, preferiti, null);
+    }
+
+    /** Crea il server con servizi di lettura e scrittura delle recensioni personali. */
+    public ServerTK(String host, int port, int maxClients, int idleTimeout,
+            ServizioAutenticazione autenticazione, ServizioRicerca ricerca, ServizioDettaglio dettaglio,
+            ServizioRegistrazione registrazione, ServizioPreferiti preferiti, ServizioRecensioni recensioni) throws IOException {
         if (maxClients <= 0 || idleTimeout <= 0) throw new IllegalArgumentException("Limiti non validi");
         this.idleTimeout = idleTimeout;
         this.autenticazione = autenticazione;
         this.ricerca = ricerca;
         this.dettaglio = dettaglio;
         this.registrazione = registrazione;
+        this.preferiti = preferiti;
+        this.recensioni = recensioni;
         listener = new ServerSocket();
         try {
             listener.bind(new InetSocketAddress(host, port));
@@ -134,7 +156,7 @@ public final class ServerTK implements AutoCloseable {
     }
 
     private void gestisci(Socket socket) {
-        SessioneClient sessione = new SessioneClient(autenticazione, ricerca, dettaglio, registrazione);
+        SessioneClient sessione = new SessioneClient(autenticazione, ricerca, dettaglio, registrazione, preferiti, recensioni);
         try {
             socket.setSoTimeout(idleTimeout);
             socket.setTcpNoDelay(true);
@@ -142,7 +164,7 @@ public final class ServerTK implements AutoCloseable {
             String request;
             while (!closed.get() && (request = ProtocolloCollegamento.leggi(input)) != null) {
                 if (request.startsWith("TK1\t")) {
-                    for (String response : sessione.risposte(request)) ProtocolloCollegamento.scrivi(socket.getOutputStream(), response);
+                    for (String response : sessione.risposte(request, input)) ProtocolloCollegamento.scrivi(socket.getOutputStream(), response);
                     continue;
                 }
                 switch (request) {
@@ -200,6 +222,8 @@ public final class ServerTK implements AutoCloseable {
             ServizioRicerca search = null;
             ServizioDettaglio detail = null;
             ServizioRegistrazione registration = null;
+            ServizioPreferiti favorites = null;
+            ServizioRecensioni reviews = null;
             if (!soloRete) {
                 ConfigurazioneDatabase config = Terminale.database();
                 try (var connection = config.apriConnessione();
@@ -210,9 +234,11 @@ public final class ServerTK implements AutoCloseable {
                 search = new RicercaJdbc(config);
                 detail = new DettaglioJdbc(config);
                 registration = new RegistrazioneJdbc(config);
+                favorites = new PreferitiJdbc(config);
+                reviews = new RecensioniJdbc(config);
                 System.out.println("Collegamento PostgreSQL verificato.");
             }
-            try (ServerTK server = new ServerTK(host, port, 16, 60_000, auth, search, detail, registration)) {
+            try (ServerTK server = new ServerTK(host, port, 16, 60_000, auth, search, detail, registration, favorites, reviews)) {
                 Runtime.getRuntime().addShutdownHook(new Thread(server::close, "server-shutdown"));
                 System.out.println("ServerTK in ascolto su " + host + ":" + server.getPorta());
                 System.out.println((soloRete ? "Modalita solo rete." : "Login JDBC attivo.") + " Ctrl+C per terminare.");

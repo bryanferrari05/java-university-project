@@ -1,6 +1,6 @@
 # Login reale TCP e sessioni per connessione
 
-Aggiornamento: disponibile anche il [login grafico remoto](./LOGIN_GRAFICO.md), avviato da TheKnife. La GUI CSV precedente rimane esplicitamente disponibile con `--csv`; i comandi da terminale descritti sotto continuano a funzionare.
+Aggiornamento: disponibili il [login grafico remoto](./LOGIN_GRAFICO.md), la ricerca e la [registrazione dalla GUI](./REGISTRAZIONE_REMOTA.md). I nuovi account JDBC usano PBKDF2 con salt; il login resta compatibile con gli hash SHA-256 precedenti. La GUI CSV rimane esplicitamente disponibile con `--csv`; i comandi da terminale sotto continuano a funzionare.
 
 Il client da terminale ora esegue il login attraverso il server usando PostgreSQL. Il server conserva il profilo nella sola sessione della connessione e gestisce logout e disconnessione. Nessun servizio fittizio. La GUI e i CSV restano separati: questa tappa non collega ancora le schermate grafiche o la ricerca al server.
 
@@ -33,7 +33,7 @@ java -cp $cp theknife.database.CreaUtenteTK
 
 Il comando chiede prima host, porta, nome database e credenziali PostgreSQL (valori predefiniti: localhost, 5432, dbTK, postgres). Poi chiede nome, cognome, domicilio, username, ruolo e password applicativi. Le due password sono distinte e non sono mostrate nel terminale. Nessuna password viene scritta negli argomenti, nei log o nel repository.
 
-L'account viene inserito nel DB scelto soltanto se i dati sono validi; nessun account dimostrativo viene creato automaticamente all'avvio del server. Per provare identita e ruoli separati, ripetere scegliendo un secondo username e il ruolo ristoratore. Gli hash SHA-256 vengono conservati compatibili con il servizio esistente; questa tappa non introduce una nuova migrazione delle password.
+L'account viene inserito nel DB scelto soltanto se i dati sono validi; nessun account dimostrativo viene creato automaticamente all'avvio del server. Per provare identita e ruoli separati, ripetere scegliendo un secondo username e il ruolo ristoratore. I nuovi hash sono PBKDF2-HMAC-SHA256 con salt casuale; gli SHA-256 precedenti continuano a funzionare senza riscrittura automatica. Dettagli nella [guida della registrazione](./REGISTRAZIONE_REMOTA.md).
 
 ## 3. Avviare il server JDBC
 
